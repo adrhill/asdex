@@ -46,6 +46,11 @@ for x in inputs:
 For a vector input and vector output,
 the Jacobian is the familiar 2D matrix of shape \((m, n)\),
 with \(m\) the number of output elements and \(n\) the number of input elements.
+Here `f` maps 1000 inputs to 999 outputs, so `J` has shape `(999, 1000)`.
+Inputs and outputs can also be scalars,
+[N-dimensional arrays](#multi-dimensional-inputs-and-outputs),
+[multiple arguments](#multiple-inputs-and-outputs), or [PyTrees](#pytree-inputs-and-outputs),
+and the Jacobian follows the shape conventions of `jax.jacobian`.
 
 ### Getting the Primal Value Too
 

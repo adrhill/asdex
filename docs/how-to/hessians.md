@@ -46,6 +46,12 @@ for x in inputs:
 For a vector input,
 the Hessian is the familiar 2D matrix of shape \((n, n)\),
 where \(n\) is the number of input elements.
+Here `g` maps 100 inputs to a scalar, so `H` has shape `(100, 100)`.
+The input can also be a scalar,
+an [N-dimensional array](#multi-dimensional-inputs),
+[multiple arguments](#multiple-inputs), or a [PyTree](#pytree-inputs),
+and the Hessian follows the shape conventions of `jax.hessian`.
+The output must always be a scalar.
 
 ### Getting the Primal Value Too
 
