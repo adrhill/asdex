@@ -183,29 +183,52 @@ def test_reduce_window_generic_combines_whole_window(
 def test_reduce_window_generic_accumulator_only_conservative():
     """A combiner that ignores the window element still reports the full window.
 
-    TODO(reduce_window): the handler unions the window without looking at the
+    TODO(fallback): the handler unions the window without looking at the
     combiner jaxpr, so it cannot tell that this combiner returns the init value
     untouched and leaves every derivative zero.
-    Analyzing the combiner would give every output an empty set.
+    Propagating through the combiner would give every output an empty set.
     """
     x = jnp.arange(4, dtype=jnp.float32) + 1.0
 
     def f(x):
         return lax.reduce_window(
-            x,
-            x.dtype.type(1.0),
-            lambda acc, _elem: acc,
-            (2,),
-            (1,),
-            "VALID",
+            x, x.dtype.type(1.0), lambda acc, _elem: acc, (2,), (1,), "VALID"
         )
 
     detected = jacobian_sparsity(f, x).todense().astype(int)
     expected = [[1, 1, 0, 0], [0, 1, 1, 0], [0, 0, 1, 1]]
     np.testing.assert_array_equal(detected, np.asarray(expected))
-    # The combiner never reads the window element, so nothing is needed.
     numerical = numerical_flat_jacobian_sparsity(f, x, reference=_jacfwd_unbatched)
     assert numerical.sum() == 0
+
+
+@pytest.mark.fallback
+@pytest.mark.parametrize(
+    "combiner",
+    [
+        pytest.param(lambda acc, elem: jnp.floor(acc + elem), id="floor"),
+        pytest.param(lambda acc, elem: jnp.sign(acc * elem), id="sign"),
+    ],
+)
+def test_reduce_window_generic_piecewise_constant_combiner_conservative(combiner):
+    """A piecewise-constant combiner still reports the full window.
+
+    TODO(fallback): the handler unions the window without looking at the
+    combiner jaxpr, so it cannot tell that the combiner has zero derivative.
+    Propagating through the combiner would give every output an empty set.
+
+    JAX cannot differentiate generic ``reduce_window``
+    when the combiner's tangent is a symbolic zero,
+    so the precise pattern is stated instead of computed numerically.
+    """
+    x = jnp.arange(4, dtype=jnp.float32) + 1.5
+
+    def f(x):
+        return lax.reduce_window(x, x.dtype.type(1.0), combiner, (2,), (1,), "VALID")
+
+    detected = jacobian_sparsity(f, x).todense().astype(int)
+    expected = [[1, 1, 0, 0], [0, 1, 1, 0], [0, 0, 1, 1]]
+    np.testing.assert_array_equal(detected, np.asarray(expected))
 
 
 def test_reduce_window_dynamic_init():
@@ -233,7 +256,7 @@ def test_reduce_window_multiple_operands_conservative():
     and never reads the second one,
     so its dependency on the second operand is an over-approximation.
 
-    TODO(reduce_window): tracking the combiner would give each output
+    TODO(fallback): tracking the combiner would give each output
     exactly the windows of the operands it accumulates.
     """
     x = (jnp.arange(6.0) + 1.0, jnp.arange(6.0) + 2.0)
