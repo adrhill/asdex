@@ -306,6 +306,11 @@ _NO_FALLBACKS_MESSAGE = (
     " https://github.com/adrhill/asdex/issues\n"
 )
 
+_MANUAL_PATTERN_HINT = (
+    "A known sparser pattern can instead be provided manually,"
+    " see https://adrianhill.de/asdex/how-to/jacobians/#manually-providing-a-sparsity-pattern\n"
+)
+
 
 def test_dense_pattern_without_fallback_warns_without_blame():
     """A pattern that is dense by nature warns without naming any primitive."""
@@ -318,6 +323,16 @@ def test_dense_pattern_without_fallback_warns_without_blame():
     message = str(warning.message)
     assert "fully dense 3\u00d73" in message
     assert _NO_FALLBACKS_MESSAGE in message
+    assert _MANUAL_PATTERN_HINT in message
+
+
+def test_dense_pattern_with_fallback_points_to_manual_pattern():
+    """A dense pattern caused by a fallback points to providing the pattern manually."""
+    with pytest.warns(DensePatternWarning) as record:
+        jacobian_sparsity(_unknown_p.bind, np.zeros(3))
+
+    (warning,) = record
+    assert _MANUAL_PATTERN_HINT in str(warning.message)
 
 
 def test_unknown_primitive_on_constants_is_not_blamed(caplog):

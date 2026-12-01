@@ -36,6 +36,9 @@ from asdex.detection._interpret._common import (
 _PACKAGE_DIR = str(Path(__file__).parents[1]) + os.sep
 """Directory of the asdex package, used to attribute warnings to the caller's code."""
 
+_MANUAL_PATTERN_URL = "https://adrianhill.de/asdex/how-to/jacobians/#manually-providing-a-sparsity-pattern"
+"""Docs section on supplying a known sparsity pattern instead of detecting it."""
+
 
 @_fill_doc
 def jacobian_sparsity(
@@ -257,6 +260,8 @@ def _warn_if_dense(
     warnings.warn(
         f"Detected a fully dense {m}\u00d7{n} sparsity pattern{cause}"
         f"No speedup over dense differentiation.\n"
+        f"A known sparser pattern can instead be provided manually,"
+        f" see {_MANUAL_PATTERN_URL}\n"
         f"Suppress this warning with:"
         f' warnings.filterwarnings("ignore",'
         f" category=asdex.DensePatternWarning)",

@@ -246,6 +246,8 @@ sparsity.print_fallbacks()
 If the detected pattern is fully dense,
 `asdex` emits a [`DensePatternWarning`][asdex.DensePatternWarning],
 since sparse differentiation then offers no speedup over dense differentiation.
+In this case, a known sparser pattern can be
+[provided manually](../how-to/jacobians.md#manually-providing-a-sparsity-pattern).
 
 !!! tip
 
