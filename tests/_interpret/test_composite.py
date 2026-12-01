@@ -262,11 +262,11 @@ def test_composite_in_bigger_function(wrap):
     def assembled(op):
         def f(x):
             y = op(x)
-            return y[1:] + jnp.sum(y)
+            return y[1:] * y[:-1]
 
         return f
 
-    x = np.arange(3.0) + 1.0
+    x = np.arange(4.0) + 1.0
     plain = assembled(jnp.cumsum)
     assert_flat_jacobian_sparsity_exact(plain, x)
     _assert_matches_plain(
