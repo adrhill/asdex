@@ -306,6 +306,11 @@ _NO_FALLBACKS_MESSAGE = (
     " https://github.com/adrhill/asdex/issues\n"
 )
 
+_MANUAL_PATTERN_HINT = (
+    "A known sparser pattern can instead be provided manually,"
+    " see https://adrianhill.de/asdex/how-to/jacobians/#manually-providing-a-sparsity-pattern\n"
+)
+
 
 def test_dense_pattern_without_fallback_warns_without_blame():
     """A pattern that is dense by nature warns without naming any primitive."""
@@ -318,6 +323,16 @@ def test_dense_pattern_without_fallback_warns_without_blame():
     message = str(warning.message)
     assert "fully dense 3\u00d73" in message
     assert _NO_FALLBACKS_MESSAGE in message
+    assert _MANUAL_PATTERN_HINT in message
+
+
+def test_dense_pattern_with_fallback_points_to_manual_pattern():
+    """A dense pattern caused by a fallback points to providing the pattern manually."""
+    with pytest.warns(DensePatternWarning) as record:
+        jacobian_sparsity(_unknown_p.bind, np.zeros(3))
+
+    (warning,) = record
+    assert _MANUAL_PATTERN_HINT in str(warning.message)
 
 
 def test_unknown_primitive_on_constants_is_not_blamed(caplog):
@@ -566,7 +581,8 @@ def test_mutable_ref_raises():
     A write to a ref flows into an input of the primitive,
     which the conservative fallback would miss.
     Refs are unsupported by design,
-    and the error says so and suggests how to rewrite the function.
+    and the error says so, suggests how to rewrite the function,
+    and points to providing a known sparsity pattern manually.
     """
 
     def f(x):
@@ -576,7 +592,9 @@ def test_mutable_ref_raises():
 
     with pytest.raises(
         NotImplementedError,
-        match=r"'new_ref'.*mutable array reference.*does not support by design.*\.at\[",
+        match=r"'new_ref'.*mutable array reference.*does not support by design.*\.at\["
+        r".*Alternatively, a known sparsity pattern can be provided manually"
+        r".*#manually-providing-a-sparsity-pattern",
     ):
         jacobian_sparsity(f, np.ones(3))
 

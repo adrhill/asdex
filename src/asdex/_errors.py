@@ -3,6 +3,9 @@
 _ISSUES_URL = "https://github.com/adrhill/asdex/issues"
 """Where users report missing handlers and bugs."""
 
+_MANUAL_PATTERN_URL = "https://adrianhill.de/asdex/how-to/jacobians/#manually-providing-a-sparsity-pattern"
+"""Docs section on supplying a known sparsity pattern instead of detecting it."""
+
 
 class VerificationError(AssertionError):
     """Raised when asdex's sparse result does not match JAX's dense reference.
@@ -50,4 +53,7 @@ class DensePatternWarning(UserWarning):
     Otherwise, the function may be dense by nature,
     or asdex's handlers may have over-approximated its sparsity.
     If you expected a sparser pattern, please report this too.
+
+    Alternatively, a known sparser pattern can be provided manually,
+    see [Manually Providing a Sparsity Pattern](https://adrianhill.de/asdex/how-to/jacobians/#manually-providing-a-sparsity-pattern).
     """

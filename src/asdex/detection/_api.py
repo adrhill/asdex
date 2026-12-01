@@ -22,7 +22,7 @@ from asdex._arguments import (
 )
 from asdex._defaults import _DEFAULT_ARGNUMS, _DEFAULT_HAS_AUX
 from asdex._docstrings import _fill_doc
-from asdex._errors import _ISSUES_URL, DensePatternWarning
+from asdex._errors import _ISSUES_URL, _MANUAL_PATTERN_URL, DensePatternWarning
 from asdex._pattern import SparsityPattern
 from asdex.detection._interpret import _prop_jaxpr
 from asdex.detection._interpret._common import (
@@ -257,6 +257,8 @@ def _warn_if_dense(
     warnings.warn(
         f"Detected a fully dense {m}\u00d7{n} sparsity pattern{cause}"
         f"No speedup over dense differentiation.\n"
+        f"A known sparser pattern can instead be provided manually,"
+        f" see {_MANUAL_PATTERN_URL}\n"
         f"Suppress this warning with:"
         f' warnings.filterwarnings("ignore",'
         f" category=asdex.DensePatternWarning)",

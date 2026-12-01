@@ -53,7 +53,15 @@ J = jac_fn(x)
 ```
 
 Instead of 999 VJPs or 1000 JVPs,
-`asdex` computes the full sparse Jacobian with just 2 JVPs.
+`asdex` computes the full sparse 999×1000 Jacobian with just 2 JVPs.
+
+Like `jax.jacobian`, `asdex` also handles scalars,
+[N-dimensional arrays](how-to/jacobians.md#multi-dimensional-inputs-and-outputs),
+[multiple arguments](how-to/jacobians.md#multiple-inputs-and-outputs),
+and [PyTrees](how-to/jacobians.md#pytree-inputs-and-outputs)
+as inputs and outputs.
+By default, Jacobians and Hessians are returned as JAX BCOO sparse arrays,
+but [other output formats](how-to/jacobians.md#output-formats) are available.
 
 Since sparsity detection and coloring can be expensive on large problems,
 we recommend saving and reusing colored patterns:

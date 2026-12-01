@@ -46,6 +46,12 @@ for x in inputs:
 For a vector input,
 the Hessian is the familiar 2D matrix of shape \((n, n)\),
 where \(n\) is the number of input elements.
+Here `g` maps 100 inputs to a scalar, so `H` has shape `(100, 100)`.
+The input can also be a scalar,
+an [N-dimensional array](#multi-dimensional-inputs),
+[multiple arguments](#multiple-inputs), or a [PyTree](#pytree-inputs),
+and the Hessian follows the shape conventions of `jax.hessian`.
+The output must always be a scalar.
 
 ### Getting the Primal Value Too
 
@@ -488,7 +494,12 @@ x = jnp.arange(1.0, 101.0)
 H = jax.jit(hessian(g, x, chunk_size=16))(x)  # at most 16 HVPs in parallel
 ```
 
-The result is identical to the default (`chunk_size=None`), only peak memory and runtime change.
+The Hessian is identical to the default (`chunk_size=None`), only peak memory and runtime change.
+Peak memory grows roughly linearly with `chunk_size`,
+since each color in a chunk holds the intermediates of one HVP.
+A `chunk_size` at least as large as the number of colors behaves exactly like the default.
+We recommend only setting and reducing `chunk_size` if the default runs out of memory.
+
 `chunk_size` is accepted by [`hessian`](../reference/index.md#asdex.hessian),
 [`value_and_hessian`](../reference/index.md#asdex.value_and_hessian), and
 [`hessian_from_coloring`](../reference/index.md#asdex.hessian_from_coloring).

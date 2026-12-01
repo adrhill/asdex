@@ -46,6 +46,11 @@ for x in inputs:
 For a vector input and vector output,
 the Jacobian is the familiar 2D matrix of shape \((m, n)\),
 with \(m\) the number of output elements and \(n\) the number of input elements.
+Here `f` maps 1000 inputs to 999 outputs, so `J` has shape `(999, 1000)`.
+Inputs and outputs can also be scalars,
+[N-dimensional arrays](#multi-dimensional-inputs-and-outputs),
+[multiple arguments](#multiple-inputs-and-outputs), or [PyTrees](#pytree-inputs-and-outputs),
+and the Jacobian follows the shape conventions of `jax.jacobian`.
 
 ### Getting the Primal Value Too
 
@@ -530,7 +535,12 @@ x = jnp.arange(1.0, 101.0)
 J = jax.jit(jacobian(f, x, chunk_size=16))(x)
 ```
 
-The result is identical to the default (`chunk_size=None`), only peak memory and runtime change.
+The Jacobian is identical to the default (`chunk_size=None`), only peak memory and runtime change.
+Peak memory grows roughly linearly with `chunk_size`,
+since each color in a chunk holds the intermediates of one VJP or JVP.
+A `chunk_size` at least as large as the number of colors behaves exactly like the default.
+We recommend only setting and reducing `chunk_size` if the default runs out of memory.
+
 `chunk_size` is accepted by [`jacobian`](../reference/index.md#asdex.jacobian),
 [`value_and_jacobian`](../reference/index.md#asdex.value_and_jacobian), and
 [`jacobian_from_coloring`](../reference/index.md#asdex.jacobian_from_coloring).
