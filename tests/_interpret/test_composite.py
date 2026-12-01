@@ -56,11 +56,31 @@ def _assert_matches_plain(f, plain, x):
             np.arange(6.0).reshape(3, 2) + 1.0,
         ),
         (lambda x: jnp.sum(x, axis=1), np.arange(12.0).reshape(2, 3, 2) + 1.0),
+        (
+            lambda x: jnp.swapaxes(jnp.cumsum(x, axis=3), 0, 3),
+            np.arange(120.0).reshape(2, 3, 4, 5) + 1.0,
+        ),
         # The closure constant is a leading operand of the composite,
         # but carries no dependencies, so its zero entry empties a row.
         (lambda x: x * jnp.array([1.0, 0.0, 2.0]), np.ones(3)),
+        (lambda x: x, np.arange(3.0)),
+        (lambda x: jnp.ones(3), np.arange(3.0)),
+        (jnp.sum, np.arange(3.0) + 1.0),
+        (lambda s: jnp.stack([s, s * s]), np.float64(2.0)),
     ],
-    ids=["negate", "elementwise-mix", "shift-reduce-concat", "2d", "3d", "closure"],
+    ids=[
+        "negate",
+        "elementwise-mix",
+        "shift-reduce-concat",
+        "2d",
+        "3d",
+        "4d",
+        "closure",
+        "identity",
+        "constant-output",
+        "scalar-output",
+        "scalar-input",
+    ],
 )
 def test_decomposition(decomposition, x):
     """A composite has the pattern of its decomposition."""
@@ -70,33 +90,105 @@ def test_decomposition(decomposition, x):
 
 
 @pytest.mark.array_ops
-def test_closure_constant_index():
-    """A closure-captured index array stays precise through the composite.
+@pytest.mark.parametrize("as_operand", [False, True], ids=["closure", "operand"])
+def test_constant_index_into_decomposition(as_operand):
+    """A constant index array stays precise through the composite.
 
-    The constant is a leading operand of the composite, so the handler must
-    forward its value into the decomposition jaxpr for the gather to resolve.
+    A closure constant becomes a leading operand of the composite,
+    and an explicit constant operand is passed as is.
+    Either way, the handler must forward its value into the decomposition
+    for the gather to resolve.
     """
     indices = jnp.array([2, 0, 1])
 
-    def decomposition(x):
-        return x[indices]
+    def f(x):
+        if as_operand:
+            return lax.composite(lambda x, i: x[i], "gather")(x, indices)
+        return lax.composite(lambda x: x[indices], "gather")(x)
 
-    f = lax.composite(decomposition, "gather")
-    _assert_matches_plain(f, decomposition, np.arange(3.0))
+    _assert_matches_plain(f, lambda x: x[indices], np.arange(3.0))
 
 
 @pytest.mark.array_ops
-def test_multiple_operands_and_outputs():
-    """A composite with two operands and two outputs aligns both with the equation."""
+def test_constant_index_out_of_decomposition():
+    """A constant computed inside the decomposition stays precise downstream.
+
+    The handler must forward its value out of the decomposition
+    for the gather after the composite to resolve.
+    """
 
     def decomposition(x):
-        a, b = x[:2], x[2:]
-        return jnp.concatenate([a * b, jnp.sin(a)])
+        return jnp.sin(x), jnp.array([2, 0])
 
-    def f(x):
-        return lax.composite(lambda a, b: (a * b, jnp.sin(a)), "multi")(x[:2], x[2:])
+    def assembled(op):
+        def f(x):
+            y, indices = op(x)
+            return x[indices] * y[0]
 
-    _assert_matches_plain(f, decomposition, np.ones(4))
+        return f
+
+    f = assembled(lax.composite(decomposition, "index_out"))
+    _assert_matches_plain(f, assembled(decomposition), np.arange(3.0) + 1.0)
+
+
+@pytest.mark.array_ops
+@pytest.mark.parametrize(
+    "decomposition",
+    [
+        lambda a, b: (a * b, jnp.sin(a)),
+        lambda a, b: (b, a),
+        lambda a, b: (jnp.sin(a),),
+        lambda a, b: (a, a, jnp.sin(b)),
+    ],
+    ids=["mixed", "swapped", "unused-operand", "aliased-outputs"],
+)
+def test_multiple_operands_and_outputs(decomposition):
+    """A composite with several operands and outputs aligns both with the equation."""
+
+    def assembled(op):
+        def f(x):
+            return jnp.concatenate(op(x[:2], x[2:]))
+
+        return f
+
+    f = assembled(lax.composite(decomposition, "multi"))
+    _assert_matches_plain(f, assembled(decomposition), np.arange(4.0) + 1.0)
+
+
+@pytest.mark.array_ops
+def test_non_differentiable_operands_and_outputs():
+    """Integer and boolean operands and outputs carry no dependencies."""
+
+    def decomposition(x, k):
+        return x * k, jnp.floor(x).astype(jnp.int32) + k, x > 2.0
+
+    def assembled(op):
+        def f(x):
+            y, n, b = op(x, jnp.int32(2))
+            return y + n + b
+
+        return f
+
+    f = assembled(lax.composite(decomposition, "int_bool"))
+    _assert_matches_plain(f, assembled(decomposition), np.arange(3.0) + 1.5)
+
+
+@pytest.mark.array_ops
+def test_non_singleton_input_index_sets():
+    """Operands whose elements depend on several inputs keep all of them."""
+
+    def assembled(op):
+        def f(x):
+            y = jnp.concatenate([x[:2] + x[2], jnp.broadcast_to(jnp.sum(x[:2]), (2,))])
+            return op(y)
+
+        return f
+
+    def decomposition(y):
+        return jnp.cumsum(y)[::2]
+
+    f = assembled(lax.composite(decomposition, "non_singleton"))
+    _assert_matches_plain(f, assembled(decomposition), np.arange(3.0) + 1.0)
 
 
 @pytest.mark.array_ops
@@ -119,10 +211,29 @@ def test_softmax_decomposition_with_attributes():
 
 
 @pytest.mark.array_ops
-def test_zero_size_input():
+def test_array_attribute():
+    """An array-valued attribute is bound into the decomposition as a constant.
+
+    Its zero entry must empty a row, as for a closure constant.
+    """
+    weights = np.array([1.0, 0.0, 2.0])
+
+    def f(x):
+        return lax.composite(lambda x, w: x * w, "scale")(x, w=weights)
+
+    _assert_matches_plain(f, lambda x: x * weights, np.arange(3.0) + 1.0)
+
+
+@pytest.mark.array_ops
+@pytest.mark.parametrize(
+    ("decomposition", "shape", "out_size"),
+    [(jnp.sin, (0,), 0), (lambda x: jnp.sum(x, axis=1), (3, 0), 3)],
+    ids=["1d", "2d-reduce"],
+)
+def test_zero_size_input(decomposition, shape, out_size):
     """A composite over a zero-element input has an empty pattern."""
-    sparsity = jacobian_sparsity(lax.composite(jnp.sin, "empty"), np.zeros(0))
-    assert sparsity.shape == (0, 0)
+    sparsity = jacobian_sparsity(lax.composite(decomposition, "empty"), np.zeros(shape))
+    assert sparsity.shape == (out_size, 0)
     assert sparsity._fallbacks == ()
 
 
