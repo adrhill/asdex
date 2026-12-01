@@ -1685,7 +1685,13 @@ The result is a JAX <a href="https://docs.jax.dev/en/latest/jax.experimental.spa
 </code></pre></div>
 <p>For a vector input,
 the Hessian is the familiar 2D matrix of shape <span class="arithmatex">\((n, n)\)</span>,
-where <span class="arithmatex">\(n\)</span> is the number of input elements.</p>
+where <span class="arithmatex">\(n\)</span> is the number of input elements.
+Here <code>g</code> maps 100 inputs to a scalar, so <code>H</code> has shape <code>(100, 100)</code>.
+The input can also be a scalar,
+an <a href="#multi-dimensional-inputs">N-dimensional array</a>,
+<a href="#multiple-inputs">multiple arguments</a>, or a <a href="#pytree-inputs">PyTree</a>,
+and the Hessian follows the shape conventions of <code>jax.hessian</code>.
+The output must always be a scalar.</p>
 <h3 id="getting-the-primal-value-too">Getting the Primal Value Too<a class="headerlink" href="#getting-the-primal-value-too" title="Permanent link">¶</a></h3>
 <p>Use <a href="../../reference/#asdex.value_and_hessian"><code>value_and_hessian</code></a>
 or <a href="../../reference/#asdex.value_and_hessian_from_coloring"><code>value_and_hessian_from_coloring</code></a>
@@ -2100,8 +2106,12 @@ chunks are processed sequentially via <code>jax.lax.map</code>, lowering the pea
 <a href="#__codelineno-0-9" id="__codelineno-0-9" name="__codelineno-0-9"></a>
 <a href="#__codelineno-0-10" id="__codelineno-0-10" name="__codelineno-0-10"></a><span class="n">H</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">jit</span><span class="p">(</span><span class="n">hessian</span><span class="p">(</span><span class="n">g</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">chunk_size</span><span class="o">=</span><span class="mi">16</span><span class="p">))(</span><span class="n">x</span><span class="p">)</span>  <span class="c1"># at most 16 HVPs in parallel</span>
 </code></pre></div>
-<p>The result is identical to the default (<code>chunk_size=None</code>), only peak memory and runtime change.
-<code>chunk_size</code> is accepted by <a href="../../reference/#asdex.hessian"><code>hessian</code></a>,
+<p>The Hessian is identical to the default (<code>chunk_size=None</code>), only peak memory and runtime change.
+Peak memory grows roughly linearly with <code>chunk_size</code>,
+since each color in a chunk holds the intermediates of one HVP.
+A <code>chunk_size</code> at least as large as the number of colors behaves exactly like the default.
+We recommend only setting and reducing <code>chunk_size</code> if the default runs out of memory.</p>
+<p><code>chunk_size</code> is accepted by <a href="../../reference/#asdex.hessian"><code>hessian</code></a>,
 <a href="../../reference/#asdex.value_and_hessian"><code>value_and_hessian</code></a>, and
 <a href="../../reference/#asdex.hessian_from_coloring"><code>hessian_from_coloring</code></a>.</p>
 <h3 id="skipping-decompression">Skipping Decompression<a class="headerlink" href="#skipping-decompression" title="Permanent link">¶</a></h3>

@@ -1663,7 +1663,12 @@ The result is a JAX <a href="https://docs.jax.dev/en/latest/jax.experimental.spa
 </code></pre></div>
 <p>For a vector input and vector output,
 the Jacobian is the familiar 2D matrix of shape <span class="arithmatex">\((m, n)\)</span>,
-with <span class="arithmatex">\(m\)</span> the number of output elements and <span class="arithmatex">\(n\)</span> the number of input elements.</p>
+with <span class="arithmatex">\(m\)</span> the number of output elements and <span class="arithmatex">\(n\)</span> the number of input elements.
+Here <code>f</code> maps 1000 inputs to 999 outputs, so <code>J</code> has shape <code>(999, 1000)</code>.
+Inputs and outputs can also be scalars,
+<a href="#multi-dimensional-inputs-and-outputs">N-dimensional arrays</a>,
+<a href="#multiple-inputs-and-outputs">multiple arguments</a>, or <a href="#pytree-inputs-and-outputs">PyTrees</a>,
+and the Jacobian follows the shape conventions of <code>jax.jacobian</code>.</p>
 <h3 id="getting-the-primal-value-too">Getting the Primal Value Too<a class="headerlink" href="#getting-the-primal-value-too" title="Permanent link">¶</a></h3>
 <p>Use <a href="../../reference/#asdex.value_and_jacobian"><code>value_and_jacobian</code></a>
 or <a href="../../reference/#asdex.value_and_jacobian_from_coloring"><code>value_and_jacobian_from_coloring</code></a>
@@ -2121,8 +2126,12 @@ chunks are processed sequentially via <code>jax.lax.map</code>, lowering the pea
 <a href="#__codelineno-0-10" id="__codelineno-0-10" name="__codelineno-0-10"></a><span class="c1"># Evaluate at most 16 colors in parallel at a time:</span>
 <a href="#__codelineno-0-11" id="__codelineno-0-11" name="__codelineno-0-11"></a><span class="n">J</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">jit</span><span class="p">(</span><span class="n">jacobian</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">chunk_size</span><span class="o">=</span><span class="mi">16</span><span class="p">))(</span><span class="n">x</span><span class="p">)</span>
 </code></pre></div>
-<p>The result is identical to the default (<code>chunk_size=None</code>), only peak memory and runtime change.
-<code>chunk_size</code> is accepted by <a href="../../reference/#asdex.jacobian"><code>jacobian</code></a>,
+<p>The Jacobian is identical to the default (<code>chunk_size=None</code>), only peak memory and runtime change.
+Peak memory grows roughly linearly with <code>chunk_size</code>,
+since each color in a chunk holds the intermediates of one VJP or JVP.
+A <code>chunk_size</code> at least as large as the number of colors behaves exactly like the default.
+We recommend only setting and reducing <code>chunk_size</code> if the default runs out of memory.</p>
+<p><code>chunk_size</code> is accepted by <a href="../../reference/#asdex.jacobian"><code>jacobian</code></a>,
 <a href="../../reference/#asdex.value_and_jacobian"><code>value_and_jacobian</code></a>, and
 <a href="../../reference/#asdex.jacobian_from_coloring"><code>jacobian_from_coloring</code></a>.</p>
 <h3 id="skipping-decompression">Skipping Decompression<a class="headerlink" href="#skipping-decompression" title="Permanent link">¶</a></h3>
