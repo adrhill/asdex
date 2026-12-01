@@ -19,21 +19,26 @@ from asdex import jacobian_sparsity
 from tests._utils import (
     assert_flat_jacobian_sparsity_exact,
     assert_hessian_sparsity_exact,
+    numerical_flat_jacobian_sparsity,
 )
 
 
-def _numerical_flat_jacobian_sparsity_fwd(f, x):
-    """Compute flattened Jacobian sparsity with forward-mode AD.
+def _jacfwd_unbatched(f, holomorphic=False):
+    """Compute the Jacobian with one JVP per input basis vector.
 
     JAX 0.11 implements neither reverse-mode nor vmapped forward-mode
     differentiation for generic ``reduce_window``,
-    so the shared reverse-mode helper cannot be used for that primitive.
-    A JVP per input basis vector gives the same numerical reference.
+    so neither ``jax.jacrev`` nor ``jax.jacfwd`` can serve as the reference.
     """
-    x = jnp.asarray(x)
-    basis = jnp.eye(x.size, dtype=x.dtype).reshape((x.size, *x.shape))
-    rows = [np.asarray(jax.jvp(f, (x,), (tangent,))[1]).ravel() for tangent in basis]
-    return (np.abs(np.asarray(rows).T) > 1e-10).astype(int)
+
+    def jacobian(x):
+        x = jnp.asarray(x)
+        basis = jnp.eye(x.size, dtype=x.dtype).reshape((x.size, *x.shape))
+        columns = [jax.jvp(f, (x,), (tangent,))[1] for tangent in basis]
+        # Stack along the last axis, matching jax.jacobian's (*out, *in) layout.
+        return jnp.stack(columns, axis=-1).reshape((*jnp.shape(columns[0]), *x.shape))
+
+    return jacobian
 
 
 @pytest.mark.parametrize(
@@ -168,7 +173,9 @@ def test_reduce_window_generic_combines_whole_window(
 
     detected = jacobian_sparsity(f, x).todense().astype(int)
     np.testing.assert_array_equal(detected, np.asarray(expected))
-    numerical = _numerical_flat_jacobian_sparsity_fwd(f, x)
+    # Max and min only see the extremum of each window numerically,
+    # so the numerical pattern is a subset rather than equal.
+    numerical = numerical_flat_jacobian_sparsity(f, x, reference=_jacfwd_unbatched)
     assert np.all(detected >= numerical), "Detected pattern must cover numerical"
 
 
@@ -197,7 +204,8 @@ def test_reduce_window_generic_accumulator_only_conservative():
     expected = [[1, 1, 0, 0], [0, 1, 1, 0], [0, 0, 1, 1]]
     np.testing.assert_array_equal(detected, np.asarray(expected))
     # The combiner never reads the window element, so nothing is needed.
-    assert _numerical_flat_jacobian_sparsity_fwd(f, x).sum() == 0
+    numerical = numerical_flat_jacobian_sparsity(f, x, reference=_jacfwd_unbatched)
+    assert numerical.sum() == 0
 
 
 def test_reduce_window_dynamic_init():
@@ -255,8 +263,10 @@ def test_reduce_window_multiple_operands_conservative():
 
     detected = jacobian_sparsity(f, x).todense().astype(int)
     np.testing.assert_array_equal(detected, expected)
-    numerical = _numerical_flat_jacobian_sparsity_fwd(
-        f_flat, jnp.concatenate([leaf.ravel() for leaf in x])
+    numerical = numerical_flat_jacobian_sparsity(
+        f_flat,
+        jnp.concatenate([leaf.ravel() for leaf in x]),
+        reference=_jacfwd_unbatched,
     )
     assert np.all(detected >= numerical), "Detected pattern must cover numerical"
 
