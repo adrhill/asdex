@@ -16,9 +16,11 @@ ASD exploits sparsity to reduce the cost of computing sparse Jacobians and Hessi
 src/asdex/
 ├── __init__.py         # Public API
 ├── _arguments.py       # Argument handling and validation (argnums, kwargs binding, dtype/structure checks)
-├── _check.py           # Correctness checks (check_jacobian_correctness, check_hessian_correctness)
+├── _check.py           # Correctness checks (check_jacobian_correctness, check_hessian_correctness, check_coloring_*)
+├── _defaults.py        # Default keyword-argument values shared across the public API
 ├── _display.py         # Display/formatting utilities
-├── _errors.py          # Errors and warnings (VerificationError, InvalidColoringError, DenseColoringWarning)
+├── _docstrings.py      # Shared docstring fragments, interpolated by @_fill_doc
+├── _errors.py          # Errors and warnings (VerificationError, InvalidColoringError, DenseColoringWarning, DensePatternWarning)
 ├── _plotting.py        # Matplotlib visualizations for SparsityPattern and ColoredPattern
 ├── coloring/           # Graph coloring (row, column, symmetric) and convenience functions
 ├── decompression/      # Compress (one VJP/JVP/HVP per color, producing B) then decompress it into the sparse matrix, plus the public API
