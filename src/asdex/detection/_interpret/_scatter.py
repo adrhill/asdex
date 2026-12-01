@@ -15,16 +15,15 @@ from ._common import (
     _atom_value_bounds,
     _bounded_ranges,
     _clamp_starts,
-    _conservative_indices,
     _copy_index_set,
     _enumerate_bounded_patterns,
     _index_sets,
-    _merge_index_dependencies,
     _numel,
     _PropState,
     _union_all,
 )
 from ._gather import _iter_si_starts
+from ._trivial_pattern import _prop_dense_pattern
 
 
 def _scatter_flat_map(
@@ -183,13 +182,13 @@ def _prop_scatter(
     and ``operand_batching_dims``.
     For bounded dynamic scatter_indices, enumerates all possible index arrays
     and unions the resulting patterns.
-    For fully dynamic scatter_indices, falls back to conservative.
+    For fully dynamic scatter_indices, returns a dense pattern.
 
     For scatter (replace): out[idx[i]] = updates[i], else out[j] = operand[j]
         Positions NOT in idx: depend on corresponding operand element.
         Positions in idx: depend on corresponding updates element.
 
-    For scatter-add/mul/min/max: out[idx[i]] = combine(operand[idx[i]], updates[i])
+    For scatter-add/sub/mul/min/max: out[idx[i]] = combine(operand[idx[i]], updates[i])
         Positions in idx: depend on BOTH operand AND updates.
 
     Example: arr = [a, b, c], arr.at[1].set(x) = [a, x, c]
@@ -199,8 +198,7 @@ def _prop_scatter(
 
     Example with dynamic scatter_indices: arr.at[traced_idx].set(x)
         Cannot determine which position receives the update.
-        Conservative: all outputs depend on all inputs,
-        including the scatter_indices' own dependencies.
+        Conservative: all outputs depend on all inputs.
 
     Jaxpr:
         invars[0]: operand — base array
@@ -217,7 +215,6 @@ def _prop_scatter(
     """
     operand_indices = _index_sets(state, eqn.invars[0])
     indices_atom = eqn.invars[1]
-    si_index_sets = _index_sets(state, indices_atom)
     updates_indices = _index_sets(state, eqn.invars[2])
 
     concrete_indices = _atom_const_val(indices_atom, state)
@@ -247,14 +244,8 @@ def _prop_scatter(
 
         result = _enumerate_bounded_patterns(ranges, out_size, _make)
         if result is not None:
-            state.indices[eqn.outvars[0]] = _merge_index_dependencies(
-                result, si_index_sets
-            )
+            state.indices[eqn.outvars[0]] = result
             return
 
-    # Dynamic indices - conservative fallback,
-    # including the indices' own dependencies (mirrors gather).
-    state.indices[eqn.outvars[0]] = _conservative_indices(
-        operand_indices + updates_indices + si_index_sets,
-        _atom_numel(eqn.outvars[0]),
-    )
+    # Unresolvable indices: return a dense pattern (mirrors gather).
+    _prop_dense_pattern(eqn, state)

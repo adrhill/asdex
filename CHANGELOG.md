@@ -1,6 +1,26 @@
 # asdex
 
-## Unreleased
+## Version `v0.6.2`
+* ![Feature][badge-feature] Fall back to a conservative pattern, where every output depends on every input, for primitives without a handler, instead of raising `NotImplementedError`.
+  Primitives on mutable refs (`jax.new_ref`) still raise, since writes flow into their inputs ([#230])
+* ![Feature][badge-feature] Report fallbacks: `SparsityPattern.print_fallbacks` lists the unknown primitives that fell back, and each is logged once per detection run at `INFO` level on the `asdex.detection` logger ([#230])
+* ![Feature][badge-feature] Add `DensePatternWarning`, emitted when sparsity detection returns a fully dense pattern.
+  It names the unknown primitives whose fallback may have cost sparsity ([#230])
+* ![Enhancement][badge-enhancement] Values of integer, boolean, and PRNG key dtype have zero derivative in sparsity detection, as in JAX, whichever primitive produced them, e.g. `x.astype(int)`, `jnp.argsort(x)`, the pivots of `lu`, or the integer outputs of primitives without a handler.
+  Integer inputs differentiated with `allow_int=True` no longer get dependencies either, matching the zero Jacobian that `jax.jacobian` and asdex compute for them.
+  Integer indices computed from inputs therefore no longer add dependencies to `gather`, `scatter`, and `dynamic_slice`, and an unknown primitive is only blamed by `DensePatternWarning` if one of its floating-point outputs received dependencies ([#235])
+* ![Enhancement][badge-enhancement] Detect sparser patterns for Equinox's `nonbatchable`, `nontraceable`, `nondifferentiable_backward`, `unvmap_any`, `unvmap_all`, and `unvmap_max`, and for `jax.lax.mulhi` and `jax.lax.rng_bit_generator`, which used to get dense patterns ([#234])
+* ![Enhancement][badge-enhancement] Stop reporting `jax.debug.print`, `jax.debug.callback`, `jax.random.clone`, and the `eq_to` comparator of `jnp.searchsorted` on complex inputs as fallbacks in `print_fallbacks` and `DensePatternWarning` ([#234])
+* ![Enhancement][badge-enhancement] Report linear algebra primitives without a precise handler, such as `lu`, `cholesky` and `svd`, as fallbacks in `print_fallbacks` and `DensePatternWarning` ([#232])
+* ![Bugfix][badge-bugfix] Raise a `TypeError` for integer outputs in reverse mode even when the sparsity pattern is empty, as `jax.jacrev` does, instead of returning a zero Jacobian ([#235])
+* ![Documentation][badge-docs] Explain that dynamic `gather` and `scatter` indices are a source of conservatism, not a fallback ([#232])
+
+## Version `v0.6.1`
+* ![Feature][badge-feature] Add `jacfwd` and `jacrev`, the sparse counterparts of `jax.jacfwd` and `jax.jacrev`.
+  `jacobian` forwards to them when `mode` is `"fwd"` or `"rev"` ([#225])
+* ![Feature][badge-feature] Support `jnp.linalg.eig`, `jnp.linalg.eigvals`, `jax.scipy.linalg.schur`, and the remaining `jax.lax.linalg` primitives (`hessenberg`, `tridiagonal`, `tridiagonal_solve`, `cholesky_update`, `symmetric_product`, `householder_product`, `ormqr`) with conservative patterns, and `lu_pivots_to_permutation` with an empty pattern, since its integer output has zero derivative ([#220])
+* ![Feature][badge-feature] Support `jax.lax.cumlogsumexp` and `x.at[idx].subtract(y)`, which emits the `scatter-sub` primitive ([#213])
+* ![Feature][badge-feature] Support Hessians of functions containing `jax.lax.cond`, whose derivatives can emit the `empty2` primitive for the residuals of the branches ([#215])
 * ![Feature][badge-feature] Support `jax.lax.optimization_barrier` and `jax.device_put` ([#218])
 * ![Feature][badge-feature] Support `jax.ad_checkpoint.checkpoint_name`, which previously raised an error for its `name` primitive ([#218])
 * ![Maintenance][badge-maintenance] Support `jax.checkpoint`, `jax.custom_remat`, and `checkpoint_name` under JAX's opt-in `jax_remat3` implementation, which emits `call_hi_primitive` ([#218])
@@ -8,7 +28,9 @@
 * ![Maintenance][badge-maintenance] Support the `empty` primitive, which `jnp.empty` and `jnp.empty_like` emit since JAX 0.11.
   Its values are uninitialized, so they are not treated as zeros ([#218])
 * ![Maintenance][badge-maintenance] Support the `log2` primitive, which `jnp.log2` emits since JAX 0.11.2 ([#218])
-* ![Maintenance][badge-maintenance] Pin JAX to 0.11 in CI while JAX 0.12 support is worked on ([#216])
+* ![Maintenance][badge-maintenance] Require `jax<0.12` while JAX 0.12 support is worked on ([#216])
+* ![Documentation][badge-docs] Document the shape conventions for multi-dimensional inputs and outputs, and how sparsity detection treats non-differentiated arguments and captured constants ([#226])
+* ![Documentation][badge-docs] Rework the explanation pages: describe ASD in four steps, add references, and show the jaxpr of the sparsity detection example ([#226])
 
 ## Version `v0.6.0`
 * ![BREAKING][badge-breaking] Remove star-coloring postprocessing: the `postprocess` keyword is gone from `color_symmetric`, `jacobian_coloring`, `hessian_coloring`, `jacobian_coloring_from_sparsity`, and `hessian_coloring_from_sparsity` ([#186])
@@ -172,8 +194,17 @@ J = asdex.jacobian(f, x, y, argnums=(0, 1))(x, y)
 * ![Feature][badge-feature] Initial release ([#70])
 
 <!-- Only link to pull requests in this changelog, not issues. -->
+[#235]: https://github.com/adrhill/asdex/pull/235
+[#234]: https://github.com/adrhill/asdex/pull/234
+[#232]: https://github.com/adrhill/asdex/pull/232
+[#230]: https://github.com/adrhill/asdex/pull/230
+[#226]: https://github.com/adrhill/asdex/pull/226
+[#225]: https://github.com/adrhill/asdex/pull/225
+[#220]: https://github.com/adrhill/asdex/pull/220
 [#218]: https://github.com/adrhill/asdex/pull/218
 [#216]: https://github.com/adrhill/asdex/pull/216
+[#215]: https://github.com/adrhill/asdex/pull/215
+[#213]: https://github.com/adrhill/asdex/pull/213
 [#212]: https://github.com/adrhill/asdex/pull/212
 [#207]: https://github.com/adrhill/asdex/pull/207
 [#206]: https://github.com/adrhill/asdex/pull/206
