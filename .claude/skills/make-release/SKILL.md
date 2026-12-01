@@ -41,7 +41,8 @@ Prepare a new release for asdex.
    - Order entries by badge type: breaking, feature, enhancement, bugfix, maintenance, docs
    - Each entry links to its PR using the existing badge format.
      If a commit has no PR, link to the commit using the first 6 characters of the hash.
-   - Add PR/commit link references in numerical order
+   - Add PR/commit link references at the top of the reference block at the end of the file,
+     which lists them in descending numerical order
 
 6. Update `version` in `pyproject.toml`
 

@@ -172,7 +172,8 @@ it covers the `compressed_*` / `value_and_compressed_*` entry points that stop a
 and the `decompress` / `decompress_data` functions that recover the sparse matrix.
 It is mirrored in both guides;
 its reference counterparts are the *Compressed Jacobian* / *Compressed Hessian* and *Decompression* groups
-in `reference/jacobian.md`, `reference/hessian.md`, and `reference/index.md`.
+in `reference/jacobian.md` and `reference/hessian.md`,
+and the *Compressed Differentiation* group in `reference/index.md`.
 Correctness checking lives in its own task page, `how-to/verification.md`,
 which both guides link to from a short *Verifying Results* pointer.
 

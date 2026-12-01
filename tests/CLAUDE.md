@@ -15,6 +15,8 @@ Never remove or simplify a test to make it pass.
   while `test_compression.py` covers the public `compressed_*` / `value_and_compressed_*` API returning a standalone `B`,
   plus `decompress` / `decompress_data` called directly on a caller-supplied `B`.
 - `_interpret/` mirrors the handler modules: `_interpret/test_foo.py` tests `src/asdex/detection/_interpret/_foo.py`.
+  `_interpret/test_internals.py` covers the interpreter itself (dispatch, fallback reporting, error messages),
+  and `_interpret/test_jax_contracts.py` pins the `eqn.invars` / `eqn.params` layouts that handlers read from JAX internals.
 - `e2e/` contains end-to-end tests covering the full pipeline from public API through detection, coloring, and decompression.
 - `smc/` cross-validates the coloring algorithms and their validators against
   [SparseMatrixColorings.jl](https://github.com/JuliaDiff/SparseMatrixColorings.jl) (SMC),
@@ -72,7 +74,7 @@ Use these fixtures in test function signatures to automatically run tests across
 
 - `numerical_jacobian_sparsity(f, x, atol=1e-10, holomorphic=False, reference=jax.jacobian)`: Reference sparsity pattern from `reference`, thresholded by `atol`.
   Pass `reference=jax.jacfwd` for functions that JAX can only differentiate in forward mode.
-  The assertion helpers below forward `reference` as well.
+  The two `*_exact` Jacobian helpers below forward `reference` as well.
 - `numerical_flat_jacobian_sparsity(f, x, atol=1e-10, reference=jax.jacobian)`: Like `numerical_jacobian_sparsity`, but flattened to `(output size, input size)`, so it works for inputs and outputs of any shape.
 - `assert_jacobian_sparsity_exact(f, x, holomorphic=False, reference=jax.jacobian)`: Assert the detected pattern equals the numerical pattern.
 - `assert_flat_jacobian_sparsity_exact(f, x, reference=jax.jacobian)`: Like `assert_jacobian_sparsity_exact`, for inputs or outputs that are not 1D.
@@ -82,6 +84,8 @@ Use these fixtures in test function signatures to automatically run tests across
 
 The `assert_*` helpers take `fallbacks`, the expected names of primitives without a precise handler,
 and check them unless it is `None` (the default).
+Handler tests pass `fallbacks=()`,
+so that a test cannot pass because detection fell back to a dense pattern.
 They return the detected `SparsityPattern`,
 so that tests can check its other fields without detecting the pattern a second time.
 
@@ -110,7 +114,8 @@ Handler test files (`_interpret/test_*.py`) should cover:
   and returns an empty index set list.
 - **Edge cases**: identity/trivial parameters, boundary parameter values.
 - **Real-world usage patterns**: `jnp` functions that lower to the primitive under test.
-- **Jacobian verification**: for at least one test per dimensionality, verify precision by comparing the detected pattern against `(np.abs(jax.jacobian(f)(x)) > 1e-10)` using `assert_array_equal`.
+- **Jacobian verification**: for at least one test per dimensionality, verify precision against `jax.jacobian`
+  with `assert_jacobian_sparsity_exact` / `assert_flat_jacobian_sparsity_exact` (see `_utils.py` above).
   Choose test functions that avoid local sparsity (e.g. multiply by zero) so the numerical Jacobian matches the structural pattern.
 - **Inline matrix comments**: annotate expected sparsity matrices with inline comments
   explaining what each row computes. When consecutive rows share the same pattern
