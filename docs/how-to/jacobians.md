@@ -530,7 +530,12 @@ x = jnp.arange(1.0, 101.0)
 J = jax.jit(jacobian(f, x, chunk_size=16))(x)
 ```
 
-The result is identical to the default (`chunk_size=None`), only peak memory and runtime change.
+The Jacobian is identical to the default (`chunk_size=None`), only peak memory and runtime change.
+Peak memory grows roughly linearly with `chunk_size`,
+since each color in a chunk holds the intermediates of one VJP or JVP.
+A `chunk_size` at least as large as the number of colors behaves exactly like the default.
+We recommend only setting and reducing `chunk_size` if the default runs out of memory.
+
 `chunk_size` is accepted by [`jacobian`](../reference/index.md#asdex.jacobian),
 [`value_and_jacobian`](../reference/index.md#asdex.value_and_jacobian), and
 [`jacobian_from_coloring`](../reference/index.md#asdex.jacobian_from_coloring).
