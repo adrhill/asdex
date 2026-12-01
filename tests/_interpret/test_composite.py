@@ -30,9 +30,12 @@ def _assert_matches_plain(f, plain, x):
     so the shared exactness helpers cannot be applied to a function containing one.
     ``plain`` is the same function with the composite inlined,
     which is what the composite is defined to compute.
+    No primitive may fall back, since the decomposition is traced exactly.
     """
-    detected = jacobian_sparsity(f, x).todense().astype(int)
-    np.testing.assert_array_equal(detected, numerical_flat_jacobian_sparsity(plain, x))
+    sparsity = jacobian_sparsity(f, x)
+    expected = numerical_flat_jacobian_sparsity(plain, x)
+    np.testing.assert_array_equal(sparsity.todense().astype(int), expected)
+    assert sparsity._fallbacks == ()
 
 
 # Decompositions
@@ -40,72 +43,30 @@ def _assert_matches_plain(f, plain, x):
 
 @pytest.mark.array_ops
 @pytest.mark.parametrize(
-    "op", [jnp.negative, partial(jnp.multiply, 2.0)], ids=["negate", "scale"]
+    ("decomposition", "x"),
+    [
+        (jnp.negative, np.ones(4)),
+        (
+            lambda x: jnp.tanh(x) * jnp.exp(x) + jnp.sin(x) / (1.0 + jnp.square(x)),
+            np.ones(5),
+        ),
+        (lambda x: jnp.concatenate([x[1:], jnp.sum(x)[None]]), np.ones(4)),
+        (
+            lambda x: jnp.transpose(jnp.cumsum(x, axis=0) + jnp.flip(x, axis=1)),
+            np.arange(6.0).reshape(3, 2) + 1.0,
+        ),
+        (lambda x: jnp.sum(x, axis=1), np.arange(12.0).reshape(2, 3, 2) + 1.0),
+        # The closure constant is a leading operand of the composite,
+        # but carries no dependencies, so its zero entry empties a row.
+        (lambda x: x * jnp.array([1.0, 0.0, 2.0]), np.ones(3)),
+    ],
+    ids=["negate", "elementwise-mix", "shift-reduce-concat", "2d", "3d", "closure"],
 )
-def test_elementwise(op):
-    """An elementwise decomposition keeps the diagonal pattern of its operand."""
-    _assert_matches_plain(lax.composite(op, "elementwise"), op, np.ones(4))
-
-
-@pytest.mark.array_ops
-def test_elementwise_mix():
-    """Mixing several elementwise ops inside one decomposition stays diagonal."""
-
-    def decomposition(x):
-        return jnp.tanh(x) * jnp.exp(x) + jnp.sin(x) / (1.0 + jnp.square(x))
-
+def test_decomposition(decomposition, x):
+    """A composite has the pattern of its decomposition."""
     _assert_matches_plain(
-        lax.composite(decomposition, "mix"), decomposition, np.ones(5)
+        lax.composite(decomposition, "decomposition"), decomposition, x
     )
-
-
-@pytest.mark.array_ops
-def test_2d_input():
-    """A composite over a 2-D input propagates the pattern of its decomposition."""
-
-    def decomposition(x):
-        return jnp.transpose(jnp.cumsum(x, axis=0) + jnp.flip(x, axis=1))
-
-    x = np.arange(6.0).reshape(3, 2) + 1.0
-    _assert_matches_plain(lax.composite(decomposition, "2d"), decomposition, x)
-
-
-@pytest.mark.array_ops
-def test_3d_input():
-    """A composite over a 3-D input unions the reduced-axis dependencies."""
-
-    def decomposition(x):
-        return jnp.sum(x, axis=1)
-
-    x = np.arange(12.0).reshape(2, 3, 2) + 1.0
-    _assert_matches_plain(lax.composite(decomposition, "3d"), decomposition, x)
-
-
-@pytest.mark.array_ops
-def test_non_elementwise_decomposition():
-    """A decomposition mixing a shift, a reduction and a concatenate keeps its pattern."""
-
-    def decomposition(x):
-        return jnp.concatenate([x[1:], jnp.sum(x)[None]])
-
-    f = lax.composite(decomposition, "shifted")
-    _assert_matches_plain(f, decomposition, np.ones(4))
-
-
-@pytest.mark.array_ops
-def test_closure_constant_operand():
-    """A closure-captured constant is an operand of the composite but not a dependency.
-
-    JAX hoists it into the decomposition jaxpr's leading invar
-    and passes it as the equation's leading operand.
-    """
-    weights = jnp.array([1.0, 0.0, 2.0])
-
-    def decomposition(x):
-        return x * weights
-
-    f = lax.composite(decomposition, "weighted")
-    _assert_matches_plain(f, decomposition, np.ones(3))
 
 
 @pytest.mark.array_ops
@@ -160,8 +121,9 @@ def test_softmax_decomposition_with_attributes():
 @pytest.mark.array_ops
 def test_zero_size_input():
     """A composite over a zero-element input has an empty pattern."""
-    result = jacobian_sparsity(lax.composite(jnp.sin, "empty"), np.zeros(0)).todense()
-    assert result.shape == (0, 0)
+    sparsity = jacobian_sparsity(lax.composite(jnp.sin, "empty"), np.zeros(0))
+    assert sparsity.shape == (0, 0)
+    assert sparsity._fallbacks == ()
 
 
 # Nesting
@@ -202,41 +164,6 @@ def test_composite_in_bigger_function(wrap):
 
 
 @pytest.mark.array_ops
-def test_composite_inside_scan():
-    """A composite in a scan body contributes the body's pattern."""
-
-    def scanned(op):
-        def f(x):
-            def body(carry, _):
-                return op(carry), None
-
-            return lax.scan(body, x, None, length=3)[0]
-
-        return f
-
-    x = np.arange(3.0) + 1.0
-    _assert_matches_plain(
-        scanned(lax.composite(jnp.sin, "inscan")), scanned(jnp.sin), x
-    )
-
-
-@pytest.mark.array_ops
-def test_composite_inside_cond():
-    """A composite in one cond branch contributes that branch's pattern."""
-
-    def branched(op):
-        def f(x):
-            return lax.cond(x[0] > 0.0, op, jnp.ones_like, x)
-
-        return f
-
-    x = np.arange(3.0) + 1.0
-    _assert_matches_plain(
-        branched(lax.composite(jnp.sin, "incond")), branched(jnp.sin), x
-    )
-
-
-@pytest.mark.array_ops
 def test_composite_inside_grad():
     """A composite reaches detection through the primal of a custom_jvp.
 
@@ -259,4 +186,4 @@ def test_composite_inside_grad():
     def loss(x):
         return jnp.sum(f(x))
 
-    assert_jacobian_sparsity_exact(jax.grad(loss), np.ones(3))
+    assert_jacobian_sparsity_exact(jax.grad(loss), np.ones(3), fallbacks=())

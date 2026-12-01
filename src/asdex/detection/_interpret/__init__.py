@@ -195,7 +195,8 @@ def _prop_closed_jaxpr(
     """Recursively trace a closed jaxpr stored in ``eqn.params[param_key]``.
 
     Used for call-like primitives such as ``jit`` and ``remat2`` (param ``"jaxpr"``)
-    and ``custom_jvp_call`` / ``custom_vjp_call`` (param ``"call_jaxpr"``).
+    ``custom_jvp_call`` / ``custom_vjp_call`` (param ``"call_jaxpr"``),
+    and ``composite`` (param ``"jaxpr"`` or ``"call_jaxpr"``, depending on the JAX version).
     """
     closed = eqn.params.get(param_key)
     if closed is None:
