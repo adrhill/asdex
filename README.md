@@ -85,7 +85,7 @@ Like `jax.jacobian`, `asdex` also handles scalars,
 [multiple arguments](https://adrianhill.de/asdex/how-to/jacobians/#multiple-inputs-and-outputs),
 and [PyTrees](https://adrianhill.de/asdex/how-to/jacobians/#pytree-inputs-and-outputs)
 as inputs and outputs.
-By default, it is returned as a JAX BCOO sparse array,
+By default, Jacobians and Hessians are returned as JAX BCOO sparse arrays,
 but [other output formats](https://adrianhill.de/asdex/how-to/jacobians/#output-formats) are available.
 
 Since sparsity detection and coloring can be expensive on large problems, we recommend saving and reusing colored patterns:
