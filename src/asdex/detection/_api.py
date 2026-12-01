@@ -22,7 +22,7 @@ from asdex._arguments import (
 )
 from asdex._defaults import _DEFAULT_ARGNUMS, _DEFAULT_HAS_AUX
 from asdex._docstrings import _fill_doc
-from asdex._errors import _ISSUES_URL, DensePatternWarning
+from asdex._errors import _ISSUES_URL, _MANUAL_PATTERN_URL, DensePatternWarning
 from asdex._pattern import SparsityPattern
 from asdex.detection._interpret import _prop_jaxpr
 from asdex.detection._interpret._common import (
@@ -35,9 +35,6 @@ from asdex.detection._interpret._common import (
 
 _PACKAGE_DIR = str(Path(__file__).parents[1]) + os.sep
 """Directory of the asdex package, used to attribute warnings to the caller's code."""
-
-_MANUAL_PATTERN_URL = "https://adrianhill.de/asdex/how-to/jacobians/#manually-providing-a-sparsity-pattern"
-"""Docs section on supplying a known sparsity pattern instead of detecting it."""
 
 
 @_fill_doc

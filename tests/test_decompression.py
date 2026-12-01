@@ -826,6 +826,46 @@ def test_jacobian_ad_mode(mode):
     assert_allclose(result, expected, rtol=1e-5)
 
 
+# Mutable references with a manually provided pattern
+
+
+@pytest.mark.jacobian
+def test_jacobian_mutable_ref_with_manual_pattern(jacobian_mode, chunk_size):
+    """Mutable refs work when the sparsity pattern is provided instead of detected.
+
+    Detection raises on refs, and its error message suggests this route.
+    """
+
+    def f(x):
+        acc = jax.new_ref(jnp.zeros_like(x))
+        acc[...] += x**2
+        return acc[...]
+
+    x = np.array([1.0, 2.0, 3.0])
+    sparsity = SparsityPattern.from_dense(np.eye(3, dtype=bool))
+    coloring = jacobian_coloring_from_sparsity(sparsity, mode=jacobian_mode)
+    jac_fn = jax.jit(jacobian_from_coloring(f, coloring, chunk_size=chunk_size))
+
+    assert_allclose(jac_fn(x).todense(), np.diag(2 * x))
+
+
+@pytest.mark.hessian
+def test_hessian_mutable_ref_with_manual_pattern(hessian_mode):
+    """Mutable refs work when the Hessian sparsity pattern is provided instead of detected."""
+
+    def f(x):
+        acc = jax.new_ref(jnp.zeros_like(x))
+        acc[...] += x**3
+        return jnp.sum(acc[...])
+
+    x = np.array([1.0, 2.0, 3.0])
+    sparsity = SparsityPattern.from_dense(np.eye(3, dtype=bool))
+    coloring = hessian_coloring_from_sparsity(sparsity, mode=hessian_mode)
+    hess_fn = jax.jit(hessian_from_coloring(f, coloring))
+
+    assert_allclose(hess_fn(x).todense(), np.diag(6 * x))
+
+
 # Symmetric coloring for Jacobian tests
 
 

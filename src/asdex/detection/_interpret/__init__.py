@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from jax._src.core import Jaxpr, JaxprEqn, Var
 from jax._src.state.types import AbstractRef
 
-from asdex._errors import _ISSUES_URL
+from asdex._errors import _ISSUES_URL, _MANUAL_PATTERN_URL
 
 from ._argmax import _prop_argmax
 from ._bitcast import _prop_bitcast_convert_type
@@ -594,6 +594,8 @@ def _prop_fallback(eqn: JaxprEqn, state: _PropState, name: str) -> None:
             " for example by returning values,"
             " by threading them through the carry of a loop,"
             " or with functional updates such as `x.at[idx].set(y)`."
+            " Alternatively, a known sparsity pattern can be provided manually,"
+            f" see {_MANUAL_PATTERN_URL}"
         )
         raise NotImplementedError(msg)
 

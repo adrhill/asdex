@@ -264,6 +264,7 @@ In this case, a known sparser pattern can be
     Since a missing nonzero silently corrupts the result,
     `asdex` raises a `NotImplementedError` for every function that uses mutable references,
     including those where the reference never leaves the function.
+    This can be circumvented by [providing a known sparsity pattern manually](../how-to/jacobians.md#manually-providing-a-sparsity-pattern).
 
 ## Sources of Conservatism
 

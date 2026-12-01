@@ -581,7 +581,8 @@ def test_mutable_ref_raises():
     A write to a ref flows into an input of the primitive,
     which the conservative fallback would miss.
     Refs are unsupported by design,
-    and the error says so and suggests how to rewrite the function.
+    and the error says so, suggests how to rewrite the function,
+    and points to providing a known sparsity pattern manually.
     """
 
     def f(x):
@@ -591,7 +592,9 @@ def test_mutable_ref_raises():
 
     with pytest.raises(
         NotImplementedError,
-        match=r"'new_ref'.*mutable array reference.*does not support by design.*\.at\[",
+        match=r"'new_ref'.*mutable array reference.*does not support by design.*\.at\["
+        r".*Alternatively, a known sparsity pattern can be provided manually"
+        r".*#manually-providing-a-sparsity-pattern",
     ):
         jacobian_sparsity(f, np.ones(3))
 
