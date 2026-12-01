@@ -195,7 +195,8 @@ def _prop_closed_jaxpr(
     """Recursively trace a closed jaxpr stored in ``eqn.params[param_key]``.
 
     Used for call-like primitives such as ``jit`` and ``remat2`` (param ``"jaxpr"``)
-    and ``custom_jvp_call`` / ``custom_vjp_call`` (param ``"call_jaxpr"``).
+    ``custom_jvp_call`` / ``custom_vjp_call`` (param ``"call_jaxpr"``),
+    and ``composite`` (param ``"jaxpr"`` or ``"call_jaxpr"``, depending on the JAX version).
     """
     closed = eqn.params.get(param_key)
     if closed is None:
@@ -440,6 +441,14 @@ def _prop_dispatch(eqn: JaxprEqn, state: _PropState) -> None:
             _prop_conv_general_dilated(eqn, state)
         case "custom_jvp_call" | "custom_vjp_call":
             _prop_closed_jaxpr(eqn, state, "call_jaxpr")
+        # JAX absorbs the decomposition's constvars into the jaxpr's leading invars
+        # and passes the same consts as the equation's leading operands,
+        # so the operands align with the jaxpr's invars exactly as for a call.
+        # JAX 0.11.0 stores the decomposition under "jaxpr";
+        # JAX 0.11.2 stores it under "call_jaxpr".
+        case "composite":
+            param_key = "call_jaxpr" if "call_jaxpr" in eqn.params else "jaxpr"
+            _prop_closed_jaxpr(eqn, state, param_key)
         case "gather":
             _prop_gather(eqn, state)
         case (
