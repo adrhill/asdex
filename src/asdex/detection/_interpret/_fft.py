@@ -25,6 +25,12 @@ def _prop_fft(eqn: JaxprEqn, state: _PropState) -> None:
     (``RFFT`` halves and ``IRFFT`` doubles the last transformed axis),
     so the handler reads shapes but not ``fft_type``.
 
+    With x reshaped to blocks x[b, :] and y to blocks y[b, :],
+    ∂y[b, i] / ∂x[c, j] ≠ 0 only if b = c.
+    The pattern is over-approximated where a block entry vanishes for every input:
+    the index sets of a complex element do not separate its real and imaginary parts,
+    so the cosine zeros of an ``IRFFT`` of a real input are reported as nonzeros.
+
     Example: y = fft(x) where x.shape = (2, 3)
         Input index sets:  [{0}, {1}, {2}, {3}, {4}, {5}]
         The trailing transformed axis has length 3,
@@ -34,8 +40,9 @@ def _prop_fft(eqn: JaxprEqn, state: _PropState) -> None:
 
     Jaxpr:
         invars[0]: input array
-        fft_lengths: lengths of the transformed trailing axes
-        fft_type: FFT, IFFT, RFFT, or IRFFT
+        fft_lengths: lengths of the transformed trailing axes,
+            which ``jnp.fft`` moves to the end with a ``transpose`` before the primitive
+        fft_type: FFT, IFFT, RFFT, or IRFFT (unused)
 
     https://docs.jax.dev/en/latest/_autosummary/jax.lax.fft.html
     """
@@ -47,9 +54,10 @@ def _prop_fft(eqn: JaxprEqn, state: _PropState) -> None:
         state.indices[eqn.outvars[0]] = []
         return
 
+    # Slice from the front, since in_shape[-0:] would be the whole shape.
     n_transformed = len(eqn.params["fft_lengths"])
-    in_block_size = _numel(in_shape[-n_transformed:])
-    out_block_size = _numel(out_shape[-n_transformed:])
+    in_block_size = _numel(in_shape[len(in_shape) - n_transformed :])
+    out_block_size = _numel(out_shape[len(out_shape) - n_transformed :])
 
     block_indices: list[IndexSet] = _empty_index_sets(out_size // out_block_size)
     for flat, index_set in enumerate(in_indices):

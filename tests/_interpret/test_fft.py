@@ -21,7 +21,9 @@ import pytest
 from asdex import jacobian_sparsity
 from tests._utils import (
     assert_flat_jacobian_sparsity_exact,
+    assert_jacobian_sparsity_conservative,
     assert_jacobian_sparsity_exact,
+    numerical_jacobian_sparsity,
 )
 
 
@@ -45,7 +47,7 @@ def test_fft_1d(transform, n, complex_input):
     if complex_input:
         x = (x + 1j * rng.normal(size=n)).astype(np.complex64)
 
-    assert_jacobian_sparsity_exact(lambda x: jnp.abs(transform(x)), x)
+    assert_jacobian_sparsity_exact(lambda x: jnp.abs(transform(x)), x, fallbacks=())
 
 
 @pytest.mark.array_ops
@@ -61,7 +63,7 @@ def test_fft_complex_input(transform):
     rng = np.random.default_rng(0)
     z = (rng.normal(size=8) + 1j * rng.normal(size=8)).astype(np.complex64)
 
-    assert_jacobian_sparsity_exact(transform, z, holomorphic=True)
+    assert_jacobian_sparsity_exact(transform, z, holomorphic=True, fallbacks=())
 
 
 @pytest.mark.array_ops
@@ -89,23 +91,39 @@ def test_fft2_explicit_axes(transform, shape):
     """2D transforms couple only the transformed axes and keep batch axes separate."""
     x = np.random.default_rng(0).normal(size=shape)
 
-    assert_flat_jacobian_sparsity_exact(lambda x: jnp.abs(transform(x)), x)
+    assert_flat_jacobian_sparsity_exact(
+        lambda x: jnp.abs(transform(x)), x, fallbacks=()
+    )
 
 
 @pytest.mark.array_ops
 @pytest.mark.parametrize(
-    "transform",
+    ("transform", "complex_input"),
     [
-        pytest.param(lambda x: jnp.fft.fftn(x), id="fftn"),
-        pytest.param(lambda x: jnp.fft.fftn(x, axes=(1, 2)), id="fftn-leading-batch"),
-        pytest.param(lambda x: jnp.fft.rfftn(x, axes=(1, 2)), id="rfftn-leading-batch"),
+        pytest.param(lambda x: jnp.fft.fftn(x), False, id="fftn"),
+        pytest.param(
+            lambda x: jnp.fft.fftn(x, axes=(1, 2)), False, id="fftn-leading-batch"
+        ),
+        pytest.param(
+            lambda x: jnp.fft.rfftn(x, axes=(1, 2)), False, id="rfftn-leading-batch"
+        ),
+        pytest.param(
+            lambda x: jnp.fft.irfftn(x, s=(3, 7), axes=(1, 2)),
+            True,
+            id="irfftn-leading-batch",
+        ),
     ],
 )
-def test_fftn_3d(transform):
+def test_fftn_3d(transform, complex_input):
     """3D transforms mix all transformed axes while leaving a leading batch axis."""
-    x = np.random.default_rng(0).normal(size=(2, 3, 4))
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(2, 3, 4))
+    if complex_input:
+        x = x + 1j * rng.normal(size=(2, 3, 4))
 
-    assert_flat_jacobian_sparsity_exact(lambda x: jnp.abs(transform(x)), x)
+    assert_flat_jacobian_sparsity_exact(
+        lambda x: jnp.abs(transform(x)), x, fallbacks=()
+    )
 
 
 @pytest.mark.array_ops
@@ -116,13 +134,15 @@ def test_fft_composed_abs():
     def f(x):
         return jnp.abs(jnp.fft.fft2(x, axes=(1, 2)))
 
-    assert_flat_jacobian_sparsity_exact(f, x)
+    assert_flat_jacobian_sparsity_exact(f, x, fallbacks=())
 
 
 @pytest.mark.array_ops
 def test_fft_size_one():
     """A length-one transform is the identity."""
-    assert_jacobian_sparsity_exact(lambda x: jnp.real(jnp.fft.fft(x)), np.ones(1))
+    assert_jacobian_sparsity_exact(
+        lambda x: jnp.real(jnp.fft.fft(x)), np.ones(1), fallbacks=()
+    )
 
 
 @pytest.mark.array_ops
@@ -141,3 +161,33 @@ def test_fft_empty(shape, n, out_size):
 
     assert sparsity.shape == (out_size, 0)
     assert sparsity.nnz == 0
+    assert sparsity._fallbacks == ()
+
+
+@pytest.mark.array_ops
+@pytest.mark.fallback
+def test_irfft_real_input():
+    """An IRFFT of a real input reports its cosine zeros as nonzeros.
+
+    TODO(fft): index sets do not separate the real and imaginary parts of a complex element,
+    so the real input converted to complex fills the whole block.
+    The precise pattern drops x[1] from the odd outputs, where cos(πj/2) = 0.
+    """
+    x = np.arange(1.0, 4.0)
+
+    def f(x):
+        return jnp.fft.irfft(x, n=4)
+
+    sparsity = assert_jacobian_sparsity_conservative(f, x, fallbacks=())
+
+    np.testing.assert_array_equal(sparsity.todense(), np.ones((4, 3), dtype=int))
+    # y[j] = (x[0] + 2 x[1] cos(πj/2) + (-1)^j x[2]) / 4
+    precise = np.array(
+        [
+            [1, 1, 1],  # y[0] = (x[0] + 2 x[1] + x[2]) / 4
+            [1, 0, 1],  # y[1] = (x[0] - x[2]) / 4
+            [1, 1, 1],  # y[2] = (x[0] - 2 x[1] + x[2]) / 4
+            [1, 0, 1],  # y[3] = (x[0] - x[2]) / 4
+        ]
+    )
+    np.testing.assert_array_equal(numerical_jacobian_sparsity(f, x), precise)

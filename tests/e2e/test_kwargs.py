@@ -1765,7 +1765,7 @@ def test_has_aux_unsupported_primitive_in_aux_succeeds():
 
     def f_with_aux(x):
         main = jnp.sum(x**2)
-        aux = jnp.fft.fft(x.astype(jnp.complex64))
+        aux = jax.scipy.special.gammainc(2.0, x)  # igamma has no handler
         return main, aux
 
     x = jnp.ones(4)
