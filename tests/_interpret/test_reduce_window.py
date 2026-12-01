@@ -19,6 +19,7 @@ from asdex import jacobian_sparsity
 from tests._utils import (
     assert_flat_jacobian_sparsity_exact,
     assert_hessian_sparsity_exact,
+    assert_jacobian_sparsity_exact,
     numerical_flat_jacobian_sparsity,
 )
 
@@ -112,6 +113,144 @@ def test_reduce_window_extrema_exact(shape, window_dimensions, window_strides, p
         ) + lax.reduce_window(x, x.dtype.type(np.inf), lax.min, *windowed)
 
     assert_flat_jacobian_sparsity_exact(f, x)
+
+
+# Window geometries for the extrema and generic primitives.
+# Shapes are non-square so that a swapped dimension changes the pattern.
+_GEOMETRIES = [
+    # NHWC pooling: windows and strides only on the spatial axes.
+    ((2, 5, 7, 3), (1, 2, 3, 1), (1, 2, 2, 1), "VALID", None, None),
+    ((2, 5, 7, 3), (1, 3, 3, 1), (1, 2, 2, 1), "SAME", None, None),
+    # Base and window dilation together, with asymmetric padding.
+    ((5, 7), (3, 2), (2, 3), ((1, 2), (2, 0)), (2, 1), (1, 2)),
+    # Negative padding crops the base-dilated input.
+    ((4, 6), (2, 3), (3, 1), ((-1, 1), (1, -2)), (1, 3), (2, 1)),
+    # A size-1 axis with a size-1 window, base-dilated along the last axis.
+    ((3, 1, 4), (2, 1, 2), (1, 1, 2), "SAME", (1, 1, 2), None),
+]
+
+
+@pytest.mark.parametrize(
+    ("init", "combiner"),
+    [
+        pytest.param(-np.inf, lax.max, id="reduce_window_max"),
+        pytest.param(np.inf, lax.min, id="reduce_window_min"),
+        pytest.param(2.0, lax.add, id="reduce_window"),
+    ],
+)
+@pytest.mark.parametrize(
+    (
+        "shape",
+        "window_dimensions",
+        "window_strides",
+        "padding",
+        "base_dilation",
+        "window_dilation",
+    ),
+    _GEOMETRIES,
+)
+def test_reduce_window_matches_sum_geometry(
+    init,
+    combiner,
+    shape,
+    window_dimensions,
+    window_strides,
+    padding,
+    base_dilation,
+    window_dilation,
+):
+    """Every windowed reduction covers exactly the windows of ``reduce_window_sum``.
+
+    A numerical Jacobian of max or min only sees the extremum of each window,
+    so the exact reference is the sum over the same geometry.
+    """
+    x = jnp.arange(np.prod(shape), dtype=jnp.float32).reshape(shape) + 1.0
+    geometry = (
+        window_dimensions,
+        window_strides,
+        padding,
+        base_dilation,
+        window_dilation,
+    )
+
+    def f(x):
+        return lax.reduce_window(x, x.dtype.type(init), combiner, *geometry)
+
+    def f_sum(x):
+        return lax.reduce_window(x, x.dtype.type(0.0), lax.add, *geometry)
+
+    sparsity = jacobian_sparsity(f, x)
+    expected = numerical_flat_jacobian_sparsity(f_sum, x)
+    np.testing.assert_array_equal(sparsity.todense().astype(int), expected)
+    assert sparsity._fallbacks == ()
+    assert sparsity.nnz < sparsity.m * sparsity.n
+
+
+def _pool(x, init=0.0, combiner=lax.add):
+    """Pool 2x2 windows with stride 2 over the spatial axes of an NHWC array."""
+    return lax.reduce_window(
+        x, x.dtype.type(init), combiner, (1, 2, 2, 1), (1, 2, 2, 1), "VALID"
+    )
+
+
+def _conv(x):
+    """Convolve an NHWC array with a 3x3 kernel from two to three channels."""
+    kernel = jnp.arange(54, dtype=x.dtype).reshape(3, 3, 2, 3) / 54.0 + 0.5
+    return lax.conv_general_dilated(
+        x, kernel, (1, 1), "SAME", dimension_numbers=("NHWC", "HWIO", "NHWC")
+    )
+
+
+@pytest.mark.parametrize(
+    "f",
+    [
+        pytest.param(lambda x: _pool(_pool(x)), id="pool-of-pool"),
+        pytest.param(lambda x: _pool(_conv(x)), id="conv-pool"),
+        pytest.param(
+            # Each pooled element carries a whole row of the cumulative sum
+            # broadcast over the channels, not a single input.
+            lambda x: _pool(jnp.cumsum(x, axis=2)[..., :1] * jnp.ones((1, 1, 1, 3))),
+            id="broadcast-cumsum-pool",
+        ),
+    ],
+)
+def test_reduce_window_compositions(f):
+    """Pooling composes with itself, conv, and inputs with non-singleton index sets."""
+    x = jnp.arange(1 * 8 * 6 * 2, dtype=jnp.float32).reshape(1, 8, 6, 2) / 96.0 + 1.0
+    sparsity = assert_flat_jacobian_sparsity_exact(f, x, fallbacks=())
+    assert sparsity.nnz < sparsity.m * sparsity.n
+
+
+def test_reduce_window_max_pool_of_conv():
+    """Max pooling after conv depends on the same inputs as sum pooling."""
+    x = jnp.arange(1 * 8 * 6 * 2, dtype=jnp.float32).reshape(1, 8, 6, 2) / 96.0 + 1.0
+    detected = jacobian_sparsity(lambda x: _pool(_conv(x), -np.inf, lax.max), x)
+    expected = numerical_flat_jacobian_sparsity(lambda x: _pool(_conv(x)), x)
+    np.testing.assert_array_equal(detected.todense().astype(int), expected)
+
+
+@pytest.mark.parametrize(
+    ("init", "combiner"),
+    [
+        pytest.param(0, lax.add, id="reduce_window_sum"),
+        pytest.param(np.iinfo(np.int32).min, lax.max, id="reduce_window_max"),
+        pytest.param(np.iinfo(np.int32).max, lax.min, id="reduce_window_min"),
+    ],
+)
+def test_reduce_window_const_index_feeds_gather(init, combiner):
+    """A windowed reduction over constant indices keeps a downstream gather precise.
+
+    The padding holds the identity, so the border windows reduce only real indices.
+    """
+    indices = np.array([0, 3, 1, 2, 0, 1], dtype=np.int32)
+
+    def f(x):
+        i = lax.reduce_window(
+            jnp.asarray(indices), np.int32(init), combiner, (2,), (1,), ((1, 0),)
+        )
+        return x[i]
+
+    assert_jacobian_sparsity_exact(f, jnp.arange(5.0) + 1.0, fallbacks=())
 
 
 @pytest.mark.parametrize("combiner", [lax.add, lax.mul, lax.max, lax.min])

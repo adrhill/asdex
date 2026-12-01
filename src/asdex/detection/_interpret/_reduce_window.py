@@ -1,9 +1,11 @@
 """Propagation rule for reduce_window and its sum, max, and min specializations."""
 
+import numpy as np
 from jax._src.core import JaxprEqn
 
 from ._common import (
     IndexSet,
+    _atom_const_val,
     _atom_shape,
     _index_sets,
     _numel,
@@ -24,6 +26,9 @@ def _prop_reduce_window(eqn: JaxprEqn, state: _PropState) -> None:
     any of them can be the element that changes the reduction.
 
     Windows can be strided, dilated, padded, and applied to a base-dilated input.
+
+    The specializations also propagate a statically known operand,
+    so a windowed reduction over a constant index array keeps a downstream gather precise.
 
     Example: y = reduce_window(x, 0, add, (2,), (1,)) with x = [a, b, c]
         Input index sets:  [{0}, {1}, {2}]
@@ -99,3 +104,49 @@ def _prop_reduce_window(eqn: JaxprEqn, state: _PropState) -> None:
         out_indices = [out_set | init_indices for out_set in out_indices]
     for outvar in eqn.outvars:
         state.indices[outvar] = out_indices
+
+    if eqn.primitive.name in _UFUNCS:
+        _propagate_const(eqn, state, target_lists[0])
+
+
+# The ufunc reducing each specialization's window.
+_UFUNCS = {
+    "reduce_window_sum": np.add,
+    "reduce_window_max": np.maximum,
+    "reduce_window_min": np.minimum,
+}
+
+
+def _propagate_const(
+    eqn: JaxprEqn, state: _PropState, targets: list[list[int]]
+) -> None:
+    """Reduce a statically known operand over each window's input positions.
+
+    Padding and dilation gaps hold the identity of the reduction,
+    so reducing only the valid taps from that identity gives JAX's result.
+    """
+    in_val = _atom_const_val(eqn.invars[0], state)
+    if in_val is None:
+        return
+    ufunc = _UFUNCS[eqn.primitive.name]
+    identity = _identity(ufunc, in_val.dtype)
+    if identity is None:
+        return
+    flat = in_val.ravel()
+    out_val = np.array(
+        [ufunc.reduce(flat[t], initial=identity) for t in targets],
+        dtype=in_val.dtype,
+    )
+    state.consts[eqn.outvars[0]] = out_val.reshape(_atom_shape(eqn.outvars[0]))
+
+
+def _identity(ufunc: np.ufunc, dtype: np.dtype) -> int | float | None:
+    """Return the identity of ``ufunc`` in ``dtype``, or None if unknown."""
+    if ufunc is np.add:
+        return 0
+    if np.issubdtype(dtype, np.integer):
+        info = np.iinfo(dtype)
+        return info.min if ufunc is np.maximum else info.max
+    if np.issubdtype(dtype, np.floating):
+        return -np.inf if ufunc is np.maximum else np.inf
+    return None
