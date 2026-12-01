@@ -8,7 +8,13 @@ The main entry point is `_prop_jaxpr`, which walks the computation graph
 and applies the appropriate handler for each equation.
 """
 
-from jax._src.core import Jaxpr, JaxprEqn
+import logging
+from collections.abc import Sequence
+
+from jax._src.core import Jaxpr, JaxprEqn, Var
+from jax._src.state.types import AbstractRef
+
+from asdex._errors import _ISSUES_URL
 
 from ._argmax import _prop_argmax
 from ._bitcast import _prop_bitcast_convert_type
@@ -16,10 +22,10 @@ from ._broadcast import _prop_broadcast_in_dim
 from ._common import (
     IndexSet,
     _atom_numel,
-    _conservative_indices,
     _empty_index_sets,
     _forget_value_info,
     _forward_across_jaxpr_boundary,
+    _has_differentiable_dtype,
     _index_sets,
     _PropState,
     _report_issue,
@@ -44,11 +50,9 @@ from ._elementwise import (
     _prop_sub,
     _prop_ternary_elementwise,
     _prop_unary_elementwise,
-    _prop_zero_derivative,
     _prop_zero_derivative_const,
     _prop_zero_derivative_unary_const,
 )
-from ._empty import _prop_empty
 from ._equinox._select_if_vmap import _prop_select_if_vmap
 from ._fft import _prop_fft
 from ._gather import _prop_gather
@@ -57,8 +61,6 @@ from ._linalg import _prop_qr
 from ._mul import _prop_mul
 from ._pad import _prop_pad
 from ._pass_through import _prop_pass_through
-from ._platform_index import _prop_platform_index
-from ._random import _prop_random
 from ._reduce import _prop_reduce
 from ._reshape import _prop_reshape
 from ._rev import _prop_rev
@@ -73,8 +75,17 @@ from ._stack import _prop_stack
 from ._tile import _prop_tile
 from ._top_k import _prop_top_k
 from ._transpose import _prop_transpose
+from ._trivial_pattern import _prop_dense_pattern, _prop_empty_pattern
 from ._unstack import _prop_unstack
 from ._while import _prop_while
+
+_logger = logging.getLogger("asdex.detection")
+"""Logger for sparsity detection.
+
+Named after the public subpackage rather than this private module,
+so users can configure it without depending on internals
+and other parts of asdex can get loggers of their own.
+"""
 
 
 def _prop_jaxpr(
@@ -86,7 +97,8 @@ def _prop_jaxpr(
 
     Runs in a fresh scope:
     index sets are tracked in a new dict so they can be freed when the scope ends,
-    while const values and value bounds are shared with the parent scope by aliasing.
+    while const values, value bounds, and the record of unknown primitives
+    are shared with the parent scope by aliasing.
 
     Args:
         jaxpr: The jaxpr to analyze
@@ -101,11 +113,16 @@ def _prop_jaxpr(
     if parent is None:
         state = _PropState()
     else:
-        state = _PropState(consts=parent.consts, bounds=parent.bounds)
+        state = _PropState(
+            consts=parent.consts,
+            bounds=parent.bounds,
+            fallbacks=parent.fallbacks,
+        )
 
     # Initialize input variables
     for var, indices in zip(jaxpr.invars, input_indices, strict=False):
         state.indices[var] = indices
+    _empty_nondifferentiable_indexsets(jaxpr.invars, state)
 
     # Initialize constant variables (no input dependencies)
     for var in jaxpr.constvars:
@@ -118,9 +135,31 @@ def _prop_jaxpr(
         _forget_value_info(state, eqn.outvars)
         _prop_dispatch(eqn, state)
         _check_index_set_counts(eqn, state)
+        _empty_nondifferentiable_indexsets(eqn.outvars, state)
 
     # Return output dependencies
     return [_index_sets(state, outvar) for outvar in jaxpr.outvars]
+
+
+def _empty_nondifferentiable_indexsets(
+    variables: Sequence[Var], state: _PropState
+) -> None:
+    """Empty the index sets of variables without a differentiable dtype.
+
+    Values of integer, boolean or PRNG key dtype have zero derivative,
+    as in JAX, which gives them a ``float0`` tangent.
+    ``_prop_jaxpr`` applies this to the inputs of every jaxpr
+    and to the outputs of every equation, whatever their handler wrote.
+    Integer inputs differentiated with ``allow_int`` therefore carry no dependencies,
+    and handlers need no dtype checks.
+
+    Example: (s, i) = sort(x, iota) where x has index sets [{0}, {1}, {2}]
+        The sort handler writes [{0, 1, 2}, ...] for the integer permutation i.
+        Output index sets of i: [{}, {}, {}]
+    """
+    for var in variables:
+        if not _has_differentiable_dtype(var) and any(state.indices.get(var, ())):
+            state.indices[var] = _empty_index_sets(_atom_numel(var))
 
 
 def _check_index_set_counts(eqn: JaxprEqn, state: _PropState) -> None:
@@ -195,7 +234,10 @@ def _prop_call_hi_primitive(eqn: JaxprEqn, state: _PropState) -> None:
     ``call_hi_primitive`` stores the actual operation as a HiJax primitive object
     (a ``HiPrim``, called ``VJPHiPrimitive`` before JAX 0.11.2)
     in ``eqn.params["_prim"]``.
-    Any HiJax primitive without a case raises, since its semantics are unknown.
+    Any HiJax primitive without a case falls back to a conservative pattern,
+    since its semantics are unknown.
+    It is named ``hijax:<module>.<class>`` in logs and ``SparsityPattern.print_fallbacks``,
+    which tells it apart from regular primitives and points to its definition.
 
     Jaxpr:
         invars: operands, aligned with ``_prim.jaxpr.invars``
@@ -214,9 +256,10 @@ def _prop_call_hi_primitive(eqn: JaxprEqn, state: _PropState) -> None:
         # checkpoint_name under jax_remat3 emits CheckpointName, which returns its operand unchanged.
         case "CheckpointName":
             _prop_pass_through(eqn, state)
-        case name:
-            msg = _report_issue(f"No handler for HiJax primitive '{name}'.")
-            raise NotImplementedError(msg)
+        case _:
+            prim_type = type(prim)
+            name = f"hijax:{prim_type.__module__}.{prim_type.__name__}"
+            _prop_fallback(eqn, state, name)
 
 
 def _prop_dispatch(eqn: JaxprEqn, state: _PropState) -> None:
@@ -245,11 +288,25 @@ def _prop_dispatch(eqn: JaxprEqn, state: _PropState) -> None:
             | "shift_left"
             | "shift_right_arithmetic"
             | "shift_right_logical"
+            | "lu_pivots_to_permutation"  # integer permutation of the pivots
+            # mulhi(a, b) is the high half of the double-width product of two integers.
+            | "mulhi"
+            # Equinox's unvmap_any, unvmap_all and unvmap_max reduce a boolean
+            # or integer array to a scalar over all elements and all vmap batch members.
+            # Equinox uses them in error_if and while loops
+            # to decide for a whole batch at once.
+            | "unvmap_any"
+            | "unvmap_all"
+            | "unvmap_max"
         ):
-            _prop_zero_derivative(eqn, state)
+            _prop_empty_pattern(eqn, state)
+        # Debug primitives have no outputs, so nothing can depend on them.
+        case "debug_print" | "debug_callback":
+            _prop_empty_pattern(eqn, state)
         case "clamp":
             _prop_clamp(eqn, state)
-        case "eq" | "ne" | "lt_to" | "le_to":
+        # eq_to, lt_to and le_to come from JAX's lexicographic sort comparators.
+        case "eq" | "ne" | "eq_to" | "lt_to" | "le_to":
             _prop_zero_derivative_const(eqn, state)
         case "lt":
             _prop_lt(eqn, state)
@@ -265,7 +322,23 @@ def _prop_dispatch(eqn: JaxprEqn, state: _PropState) -> None:
             _prop_closed_jaxpr(eqn, state, "jaxpr")
         case "call_hi_primitive":
             _prop_call_hi_primitive(eqn, state)
-        case "optimization_barrier" | "device_put" | "name":
+        case (
+            "optimization_barrier"
+            | "device_put"
+            | "name"
+            # Equinox's nonbatchable, nontraceable and nondifferentiable_backward
+            # are identities that raise under some transformations.
+            # nonbatchable raises under vmap and has no JVP rule,
+            # nontraceable raises under every transformation,
+            # and nondifferentiable_backward raises only in reverse mode.
+            # Its forward-mode Jacobian is the identity.
+            # An empty pattern would be wrong for it,
+            # and for the other two would make asdex skip AD and return zeros
+            # where JAX raises.
+            | "nonbatchable"
+            | "nontraceable"
+            | "nondifferentiable_backward"
+        ):
             _prop_pass_through(eqn, state)
         case "slice":
             _prop_slice(eqn, state)
@@ -372,7 +445,14 @@ def _prop_dispatch(eqn: JaxprEqn, state: _PropState) -> None:
             _prop_closed_jaxpr(eqn, state, "call_jaxpr")
         case "gather":
             _prop_gather(eqn, state)
-        case "scatter" | "scatter-add" | "scatter-mul" | "scatter-min" | "scatter-max":
+        case (
+            "scatter"
+            | "scatter-add"
+            | "scatter-mul"
+            | "scatter-min"
+            | "scatter-max"
+            | "scatter-sub"
+        ):
             _prop_scatter(eqn, state)
         case "select_n":
             _prop_select_n(eqn, state)
@@ -380,8 +460,16 @@ def _prop_dispatch(eqn: JaxprEqn, state: _PropState) -> None:
             _prop_select_if_vmap(eqn, state)
         case "iota":
             _prop_iota(eqn, state)
-        case "empty":
-            _prop_empty(eqn, state)
+        # Uninitialized buffers have no input dependencies.
+        # Unlike iota, no const is recorded:
+        # reading undefined contents as zeros could drop nonzeros once the array is filled.
+        # empty2 holds the undefined residuals of a cond branch under AD,
+        # so it appears in Hessian detection.
+        case "empty" | "empty2":
+            _prop_empty_pattern(eqn, state)
+        # Random number generation is not differentiable:
+        # random bits and derived keys have zero derivative with respect to the key,
+        # even for the raw uint32 key of rng_bit_generator.
         case (
             "random_seed"
             | "random_unwrap"
@@ -389,14 +477,18 @@ def _prop_dispatch(eqn: JaxprEqn, state: _PropState) -> None:
             | "random_split"
             | "random_fold_in"
             | "random_bits"
+            | "random_clone"
+            | "rng_bit_generator"
         ):
-            _prop_random(eqn, state)
+            _prop_empty_pattern(eqn, state)
         case "while":
             _prop_while(eqn, state, _prop_jaxpr)
         case "cond":
             _prop_cond(eqn, state, _prop_jaxpr)
+        # Selects the active platform, an input-free scalar.
+        # Its value is only known at runtime, so no const is recorded.
         case "platform_index":
-            _prop_platform_index(eqn, state)
+            _prop_empty_pattern(eqn, state)
         case "dynamic_slice":
             _prop_dynamic_slice(eqn, state)
         case "dynamic_update_slice":
@@ -419,46 +511,113 @@ def _prop_dispatch(eqn: JaxprEqn, state: _PropState) -> None:
             _prop_tile(eqn, state)
         case "sort":
             _prop_sort(eqn, state)
-        case "cumsum" | "cumprod" | "cummax" | "cummin":
+        case "cumsum" | "cumprod" | "cummax" | "cummin" | "cumlogsumexp":
             _prop_cumsum(eqn, state)
         case "qr":
             _prop_qr(eqn, state)
-        # Conservative fallback: all outputs depend on all inputs.
+        # The body of a callback is not visible in the jaxpr,
+        # so the dense pattern is the tightest derivable and not a fallback.
+        # jax.pure_callback and io_callback call a Python function on the host that JAX does not trace,
+        # so the jaxpr only records the shapes and dtypes of its outputs.
+        # The side effects of io_callback do not make the dense pattern less conservative:
+        # JAX does not differentiate through the host,
+        # so a value that one callback stores and another returns has zero derivative.
+        case "pure_callback" | "io_callback":
+            _prop_dense_pattern(eqn, state)
+        # Known primitives without a precise handler fall back like unknown ones.
+        # All of them could treat batch members independently.
+        # TODO(lu): the pivot choice has zero derivative,
+        # so entry (i, j) of the packed output depends on every row,
+        # but only on columns 0 to i - 1 and j for i <= j,
+        # and on columns 0 to j for i > j.
+        # TODO(cholesky): the strict upper triangle of the output is empty,
+        # and L[i, j] depends only on lower-triangle entries A[k, l]
+        # with l <= j and either k <= j or k == i.
+        # TODO(triangular_solve): for a lower-triangular a,
+        # row i of the solution depends only on rows 0 to i of a and b.
+        # TODO(schur): the entries of T below its subdiagonal are empty.
+        # Most other outputs are generically dense,
+        # e.g. hessenberg and tridiagonal pack their reflectors below the band.
         case (
-            "nonbatchable"
-            | "unvmap_any"  # from Equinox
-            | "unvmap_max"  # from Equinox
-            | "pure_callback"
-            | "lu"
+            "lu"
             | "cholesky"
             | "triangular_solve"
             | "svd"
             | "eigh"
-        ):
-            _prop_conservative_fallback(eqn, state)
-        case _:
-            _prop_throw_error(eqn, state)
+            | "eig"
+            | "schur"
+            | "hessenberg"
+            | "tridiagonal"
+            | "cholesky_update"
+            | "symmetric_product"
+            | "householder_product"
+            | "ormqr"
+            | "tridiagonal_solve"
+        ) as name:
+            _prop_fallback(eqn, state, name)
+        case name:
+            _prop_fallback(eqn, state, name)
 
 
-def _prop_conservative_fallback(eqn: JaxprEqn, state: _PropState) -> None:
-    """Conservative fallback for primitives without precise handlers.
+def _prop_fallback(eqn: JaxprEqn, state: _PropState, name: str) -> None:
+    """Fall back to the dense pattern for a primitive without a precise handler.
 
-    Assumes worst-case: every output element may depend on every input element.
-    This is correct but may overestimate sparsity (more nonzeros than necessary).
+    The fallback is conservative whenever every dependency that JAX differentiates
+    flows from ``eqn.invars`` to ``eqn.outvars``, e.g., for any pure primitive
+    (see https://adrianhill.de/asdex/explanation/global-sparsity/#why-conservative-patterns-are-safe).
+    Side effects on the host do not break this, since JAX does not differentiate through them.
+    Mutable refs do, since a write stores dependencies in the ref, which is an input.
+    Primitives on mutable refs therefore raise instead.
+    This is by design:
+    supporting refs would make conservativeness rest
+    on every handler with a nested jaxpr tracking writes,
+    rather than on this one argument.
+    A ref that outlives a call also makes the function depend on earlier calls,
+    so a pattern detected once would not be guaranteed to hold at evaluation time.
 
-    Used for primitives without precise handlers.
+    Each such primitive is logged once per detection
+    and recorded in ``state.fallbacks``,
+    along with whether any of its fallbacks was conservative,
+    meaning that its inputs carried dependencies to an output of differentiable dtype.
+    Only conservative fallbacks can cost sparsity,
+    so only their primitives are named if the final pattern turns out dense.
     """
-    all_inputs: list[IndexSet] = []
-    for invar in eqn.invars:
-        all_inputs.extend(_index_sets(state, invar))
-    for outvar in eqn.outvars:
-        state.indices[outvar] = _conservative_indices(all_inputs, _atom_numel(outvar))
+    # A write to a ref (``jax.new_ref``) is a dependency that flows into an input,
+    # and a later read picks it up from there.
+    # The fallback only writes index sets for outvars, so it would miss nonzeros.
+    # This limitation is deliberate, so the message does not ask for an issue report.
+    if any(isinstance(atom.aval, AbstractRef) for atom in (*eqn.invars, *eqn.outvars)):
+        msg = (
+            f"Primitive '{name}' operates on a mutable array reference (`jax.new_ref`),"
+            " which asdex does not support by design."
+            " A sparsity pattern is detected once and reused for every evaluation,"
+            " which is only valid if the output of the function"
+            " depends on nothing but its inputs."
+            " Rewrite the function without references,"
+            " for example by returning values,"
+            " by threading them through the carry of a loop,"
+            " or with functional updates such as `x.at[idx].set(y)`."
+        )
+        raise NotImplementedError(msg)
 
-
-def _prop_throw_error(eqn: JaxprEqn, state: _PropState) -> None:
-    """Raise an error for unknown primitives.
-
-    This ensures we don't silently produce incorrect sparsity patterns.
-    """
-    msg = _report_issue(f"No handler for primitive '{eqn.primitive.name}'.")
-    raise NotImplementedError(msg)
+    if name not in state.fallbacks:
+        state.fallbacks[name] = False
+        _logger.info(
+            "No precise handler for primitive '%s', falling back to a conservative pattern."
+            " If this primitive is part of JAX,"
+            " please help out asdex's development by reporting it at %s",
+            name,
+            _ISSUES_URL,
+        )
+    _prop_dense_pattern(eqn, state)
+    # The fallback is only conservative if it adds nonzeros to the pattern,
+    # i.e. if an output keeps the dependencies the dense pattern gave it.
+    # ``_prop_jaxpr`` empties outputs without a differentiable dtype after this returns,
+    # so only the others count.
+    if any(
+        indices
+        for outvar in eqn.outvars
+        if _has_differentiable_dtype(outvar)
+        for indices in state.indices[outvar]
+    ):
+        state.fallbacks[name] = True

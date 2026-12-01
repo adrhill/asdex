@@ -43,8 +43,8 @@ so add a new one to that table before using it.
 Use markers to run subsets of tests:
 
 ```bash
-uv run pytest -m fallback        # Run only fallback tests
-uv run pytest -m "not fallback"  # Skip fallback tests
+uv run pytest -m fallback        # Run only tests of overly conservative patterns
+uv run pytest -m "not fallback"  # Skip tests of overly conservative patterns
 uv run pytest -m "not slow"     # Skip slow tests
 uv run pytest -m coloring        # Run only coloring tests
 uv run pytest -m jacobian        # Run only sparse Jacobian tests
@@ -70,17 +70,28 @@ Use these fixtures in test function signatures to automatically run tests across
 
 ### Sparsity helpers (`_utils.py`)
 
-- `numerical_jacobian_sparsity(f, x, atol=1e-10, holomorphic=False)`: Reference sparsity pattern from `jax.jacobian`, thresholded by `atol`.
-- `numerical_flat_jacobian_sparsity(f, x, atol=1e-10)`: Like `numerical_jacobian_sparsity`, but flattened to `(output size, input size)`, so it works for inputs and outputs of any shape.
-- `assert_jacobian_sparsity_exact(f, x, holomorphic=False)`: Assert the detected pattern equals the numerical pattern.
-- `assert_flat_jacobian_sparsity_exact(f, x)`: Like `assert_jacobian_sparsity_exact`, for inputs or outputs that are not 1D.
+- `numerical_jacobian_sparsity(f, x, atol=1e-10, holomorphic=False, reference=jax.jacobian)`: Reference sparsity pattern from `reference`, thresholded by `atol`.
+  Pass `reference=jax.jacfwd` for functions that JAX can only differentiate in forward mode.
+  The assertion helpers below forward `reference` as well.
+- `numerical_flat_jacobian_sparsity(f, x, atol=1e-10, reference=jax.jacobian)`: Like `numerical_jacobian_sparsity`, but flattened to `(output size, input size)`, so it works for inputs and outputs of any shape.
+- `assert_jacobian_sparsity_exact(f, x, holomorphic=False, reference=jax.jacobian)`: Assert the detected pattern equals the numerical pattern.
+- `assert_flat_jacobian_sparsity_exact(f, x, reference=jax.jacobian)`: Like `assert_jacobian_sparsity_exact`, for inputs or outputs that are not 1D.
 - `assert_jacobian_sparsity_conservative(f, x)`: Assert the detected pattern is a conservative superset of the numerical pattern.
+  It ignores `DensePatternWarning`, since conservative patterns are often fully dense.
 - `assert_hessian_sparsity_exact(f, x)`: Assert the detected Hessian pattern equals the numerical pattern of `jax.hessian`.
+
+The `assert_*` helpers take `fallbacks`, the expected names of primitives without a precise handler,
+and check them unless it is `None` (the default).
+They return the detected `SparsityPattern`,
+so that tests can check its other fields without detecting the pattern a second time.
 
 ## Conventions
 
 - Each test function should have a docstring explaining what it tests.
 - Tests documenting **expected future behavior** (TODOs) should use the `fallback` marker and include a `TODO(primitive)` comment explaining the precise expected behavior.
+  The marker means "this pattern is overly conservative and a sparser one could be implemented",
+  whether the primitive is known or an unknown primitive that falls back.
+  Dense patterns that are already the tightest derivable, such as that of `pure_callback`, do not get it.
 - **Whenever you discover a conservative pattern** (the handler produces a correct but overly dense result), you **must** document it with a `TODO(primitive)` comment showing the true precise pattern.
   Catching these is extremely valuable — each one is a concrete roadmap entry for improving sparsity detection.
 - Tests documenting **known bugs** should use the `bug` marker and `pytest.raises` to assert the current (broken) behavior.

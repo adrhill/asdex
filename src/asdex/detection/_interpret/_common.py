@@ -1,13 +1,23 @@
 """Types, constants, and utilities for dependency tracking."""
 
+import functools
 import itertools
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
-from jax._src.core import Jaxpr, JaxprEqn, Literal, Var
+from jax import dtypes
+from jax._src.core import (
+    Jaxpr,
+    JaxprEqn,
+    Literal,
+    Var,
+    primal_dtype_to_tangent_dtype,
+)
 from numpy.typing import ArrayLike
+
+from asdex._errors import _ISSUES_URL
 
 IndexSet = set[int]
 """A single per-element dependency set.
@@ -60,7 +70,7 @@ StateBounds = dict[Var, ValueBounds]
 Used to track bounded-but-not-constant values
 (e.g. output of ``argmax`` over a small axis)
 so that dynamic index handlers can enumerate all possible values
-instead of falling back to conservative.
+instead of returning a dense pattern.
 """
 
 Atom = Var | Literal
@@ -70,9 +80,7 @@ Atom = Var | Literal
 def _report_issue(msg: str) -> str:
     """Append the standard report-an-issue request to an error message."""
     return (
-        f"{msg} "
-        "Please help out asdex's development by reporting this at "
-        "https://github.com/adrhill/asdex/issues"
+        f"{msg} Please help out asdex's development by reporting this at {_ISSUES_URL}"
     )
 
 
@@ -83,7 +91,10 @@ class _PropState:
     ``indices`` is scoped to a single jaxpr:
     each nested jaxpr (cond branch, while body, jit call) gets a fresh dict,
     so intermediate index sets can be freed when the scope ends.
-    ``consts`` and ``bounds`` are shared across nested scopes by aliasing.
+    ``consts`` and ``bounds`` are shared across nested scopes by aliasing,
+    and so is ``fallbacks``,
+    which maps every primitive that fell back to whether its fallback was conservative,
+    meaning that its inputs carried dependencies into an output of differentiable dtype.
     JAX caches traced jaxprs, so one inner jaxpr (and its ``Var`` objects)
     can be propagated from several call sites.
     Value info on a jaxpr's vars is therefore overwritten on every entry:
@@ -95,6 +106,7 @@ class _PropState:
     indices: StateIndices = field(default_factory=dict)
     consts: StateConsts = field(default_factory=dict)
     bounds: StateBounds = field(default_factory=dict)
+    fallbacks: dict[str, bool] = field(default_factory=dict)
 
 
 PropJaxprFn = Callable[
@@ -111,12 +123,12 @@ When ``gather``, ``scatter``, ``dynamic_slice``, or ``dynamic_update_slice``
 receive indices that are not statically known but have bounded value ranges
 (e.g. from ``argmax`` over a small axis),
 we enumerate all possible index arrays and union the resulting sparsity patterns.
-This yields a tighter pattern than the conservative all-to-all fallback.
+This yields a tighter pattern than the dense one.
 
 The cap prevents combinatorial blowup for multi-element index arrays:
 an index with *k* elements where each has *r* possible values
 gives *r^k* combinations.
-If this exceeds the cap, the handler falls back to conservative.
+If this exceeds the cap, the handler falls back to a dense pattern.
 
 The value 64 is chosen to keep enumeration fast
 while covering the common cases
@@ -172,35 +184,6 @@ def _enumerate_bounded_patterns(
     return accumulated
 
 
-def _merge_index_dependencies(
-    result: list[IndexSet], index_sets: list[IndexSet]
-) -> list[IndexSet]:
-    """Union the index operand's own index sets into every enumerated pattern.
-
-    ``_enumerate_bounded_patterns`` resolves which operand positions
-    a bounded dynamic index may read or write,
-    but the index operand itself may depend on the function's inputs.
-    Those dependencies reach every position the enumeration produced,
-    so they are unioned in afterwards.
-
-    Builds a new list rather than mutating ``result`` in place,
-    which is required since enumerated patterns may alias input index sets.
-
-    Example: result = [{0, 1}, {1, 2}], index_sets = [{4}]
-        The index operand depends on input 4,
-        so every enumerated position picks up 4.
-        Returns [{0, 1, 4}, {1, 2, 4}].
-
-    Example: result = [{0, 1}, {1, 2}], index_sets = [{}]
-        Integer indices typically carry no dependencies,
-        so ``result`` is returned unchanged.
-    """
-    if not any(index_sets):
-        return result
-    combined = _union_all(index_sets)
-    return [iset | combined for iset in result]
-
-
 # Shape and size
 
 
@@ -219,6 +202,29 @@ def _atom_shape(atom: Atom) -> tuple[int, ...]:
 def _atom_numel(atom: Atom) -> int:
     """Get the total number of elements in a variable or literal."""
     return _numel(_atom_shape(atom))
+
+
+def _has_differentiable_dtype(atom: Atom) -> bool:
+    """Whether a variable or literal can have a nonzero derivative, judged by its dtype.
+
+    Floating and complex dtypes are differentiable.
+    Integers, booleans and PRNG keys are not,
+    so their values have zero derivative.
+    Atoms without a dtype, such as tokens, are treated as differentiable,
+    which keeps their index sets and is therefore conservative.
+    """
+    dtype = getattr(atom.aval, "dtype", None)
+    return dtype is None or _is_differentiable_dtype(dtype)
+
+
+@functools.cache
+def _is_differentiable_dtype(dtype) -> bool:
+    """Apply JAX's rule, which gives non-differentiable dtypes a ``float0`` tangent.
+
+    JAX tests for inexact dtypes,
+    except that extended dtypes such as PRNG keys declare their tangent dtype themselves.
+    """
+    return primal_dtype_to_tangent_dtype(dtype) != dtypes.float0
 
 
 # Atom value access
@@ -403,7 +409,7 @@ def _propagate_const_unary(
     If the input is statically known,
     apply ``transform`` and store the result.
     Without this, downstream handlers (e.g. ``gather``, ``scatter``) cannot resolve
-    static index arrays and fall back to conservative.
+    static index arrays and fall back to a dense pattern.
     """
     in_val = _atom_const_val(eqn.invars[0], state)
     if in_val is not None:
@@ -423,7 +429,7 @@ def _propagate_const_binary(
     e.g. because XLA leaves it implementation-defined,
     and then no const is recorded.
     Without this, downstream handlers (e.g. ``gather``, ``scatter``) cannot resolve
-    static index arrays and fall back to conservative.
+    static index arrays and fall back to a dense pattern.
     """
     in1 = _atom_const_val(eqn.invars[0], state)
     if in1 is None:
@@ -509,12 +515,6 @@ def _check_no_index_sets(state: _PropState, atom: Atom, primitive_name: str) -> 
             "but found non-empty index sets."
         )
         raise ValueError(msg)
-
-
-def _conservative_indices(all_indices: list[IndexSet], out_size: int) -> list[IndexSet]:
-    """Build conservative output index sets where every element depends on the union of all inputs."""
-    combined = _union_all(all_indices)
-    return [combined] * out_size
 
 
 # Index clamping
@@ -699,7 +699,7 @@ def _seed_const_vals(state: _PropState, constvars, consts) -> None:
 
     Without this, gather/scatter inside nested jaxprs (cond branches,
     while bodies, jit-wrapped calls) cannot resolve closure-captured
-    index arrays and fall back to conservative.
+    index arrays and fall back to a dense pattern.
 
     Values are stored as-is rather than converted with ``np.asarray``:
     conversion copies device arrays to host and keeps the copies alive

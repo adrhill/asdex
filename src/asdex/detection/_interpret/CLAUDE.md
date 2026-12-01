@@ -5,7 +5,9 @@ to determine Jacobian sparsity patterns.
 
 ## Structure
 
-- `__init__.py`: `_prop_jaxpr`, `_prop_dispatch`, and the conservative fallback.
+- `__init__.py`: `_prop_jaxpr`, `_prop_dispatch`, and `_prop_fallback`.
+- `_trivial_pattern.py`: `_prop_empty_pattern` and `_prop_dense_pattern`,
+  the whole-equation patterns that ignore the primitive's structure.
 - `_common.py`: shared types, `_PropState`, and helpers.
   Skim its docstrings before writing a handler, since most building blocks already exist there.
 - `_foo.py` holds `_prop_foo` for the JAX primitive `foo`.
@@ -19,7 +21,7 @@ Every handler must uphold these.
    A handler may report extra nonzeros,
    but a missing one silently corrupts the decompressed Jacobian.
    If a required const value or bound is missing, return a conservative pattern rather than guessing.
-   Value-dependent handlers degrade in steps:
+   Value-dependent handlers lose precision in steps:
    an exact const first,
    then every candidate within known bounds, enumerated and unioned (capped by `_MAX_ENUM_COMBINATIONS`),
    and otherwise a conservative pattern.
@@ -33,6 +35,11 @@ Every handler must uphold these.
 - **Index sets track derivatives, not data flow.**
   An output depends on an input only if their partial derivative can be nonzero.
   Piecewise-constant ops (`floor`, `sign`, comparisons, `argmax`) therefore emit empty sets.
+  Values of integer, boolean or PRNG key dtype have zero derivative,
+  so `_prop_jaxpr` empties the index sets of every jaxpr input and every equation output
+  without a differentiable dtype (see `_has_differentiable_dtype`, which follows JAX's tangent dtype rule).
+  Integer and boolean variables therefore never carry dependencies,
+  not even integer inputs differentiated with `allow_int`.
   `custom_jvp_call` and `custom_vjp_call` still follow their primal,
   not the rule JAX differentiates them with, a known gap
   (see the `bug` tests in `tests/_interpret/test_custom_jvp.py`
@@ -47,9 +54,32 @@ Every handler must uphold these.
   `cond` unions its branches since the taken branch is unknown,
   `while` iterates its carries to a fixed point since its trip count is unknown,
   and `scan` simulates its known trip count, stopping early once the carry repeats.
-- **Fail loudly.**
-  Unknown primitives raise `NotImplementedError`.
-  The conservative fallback is an explicit opt-in group in `_prop_dispatch`.
+- **Fail loudly on structure, fall back on missing precision.**
+  A fallback is a conservative pattern where a tighter one is derivable.
+  Three handlers write a pattern for a whole equation:
+  `_prop_empty_pattern` for primitives whose outputs all have zero derivative,
+  `_prop_dense_pattern` for primitives whose outputs all get the union of all inputs,
+  and `_prop_fallback` for unknown primitives and known ones without a precise handler.
+  Only the last one is reported to the user.
+  It writes the dense pattern, which is conservative
+  whenever every dependency that JAX differentiates flows from the inputs of a primitive to its outputs, e.g., for any pure primitive
+  (see [Why Conservative Patterns Are Safe](https://adrianhill.de/asdex/explanation/global-sparsity/#why-conservative-patterns-are-safe)).
+  Side effects on the host do not break this, since JAX does not differentiate through them.
+  Primitives on mutable refs (`new_ref`, `get`, `swap`) write through an input, so they raise `NotImplementedError`.
+  This is by design:
+  supporting refs would make conservativeness rest
+  on every handler with a nested jaxpr tracking writes,
+  rather than on this one argument.
+  A ref that outlives a call also makes the function depend on earlier calls,
+  so a pattern detected once would not be guaranteed to hold at evaluation time.
+  `_prop_fallback` logs each one on the `asdex.detection` logger
+  and records in `state.fallbacks` whether its fallback was conservative,
+  meaning that its inputs carried dependencies into an output of differentiable dtype.
+  `jacobian_sparsity` stores all names in `SparsityPattern._fallbacks` in tracing order,
+  and a fully dense pattern emits a `DensePatternWarning` naming those with a conservative fallback.
+  HiJax primitives are named `hijax:<module>.<class>`.
+  `pure_callback` and `io_callback` get a silent dense pattern, since their bodies are not visible
+  and no tighter pattern can be derived.
   Handlers raise with `_report_issue` on jaxpr structure they don't understand,
   and `_prop_jaxpr` checks every handler's output count.
 - **Pay only for what is read.**
@@ -66,6 +96,7 @@ Every handler takes `(eqn, state)`.
 - `consts`: `Var` to statically known values, which let gather/scatter resolve indices precisely.
 - `bounds`: `Var` to per-element inclusive integer `(lo, hi)` bounds
   for values that are bounded but not constant (e.g. `argmax` over a small axis).
+- `fallbacks`: names of the primitives that fell back, each mapped to whether its fallback was conservative.
 
 Helpers that touch state take the whole bundle,
 so adding a field never changes signatures.
@@ -101,7 +132,7 @@ Only `_coo_from_index_sets` in `detection/_api.py` iterates a set.
 
 **Aliasing**: sets and lists in `state.indices` are shared, not copied.
 Outputs alias inputs, pass-through handlers alias whole lists,
-and `_conservative_indices` reuses one set for every position.
+and `_prop_dense_pattern` reuses one set for every position of every output.
 Never mutate a set or list read from state.
 To accumulate with `|=`, copy the target set first.
 This beats collecting operands for `_union_all`, whose temporary list per element dominates for small sets.
@@ -123,7 +154,7 @@ Alias whenever the output equals the input by construction, since copying costs 
 ## Adding a Handler
 
 1. Write `_prop_<name>(eqn, state)` in its module, or in a subfolder for external packages.
-2. Add a `case` in `_prop_dispatch`, removing it from the fallback group if present.
+2. Add a `case` in `_prop_dispatch`, removing the primitive from the known fallbacks if present.
 3. Add tests in `tests/_interpret/test_<module>.py` (see `tests/CLAUDE.md`).
 4. Write the docstring as: semantic summary, Jacobian structure in math,
    example trace of index sets, the `eqn.invars` / `eqn.params` layout read,
