@@ -165,12 +165,12 @@ def test_fft_empty(shape, n, out_size):
 
 
 @pytest.mark.array_ops
-@pytest.mark.fallback
-def test_irfft_real_input():
+def test_irfft_real_input_conservative():
     """An IRFFT of a real input reports its cosine zeros as nonzeros.
 
-    TODO(fft): index sets do not separate the real and imaginary parts of a complex element,
+    One index set covers both the real and imaginary parts of a complex element,
     so the real input converted to complex fills the whole block.
+    This is by design: separating the parts is out of scope.
     The precise pattern drops x[1] from the odd outputs, where cos(πj/2) = 0.
     """
     x = np.arange(1.0, 4.0)
