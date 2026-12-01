@@ -322,7 +322,7 @@ def test_reduce_window_generic_combines_whole_window(
 def test_reduce_window_generic_accumulator_only_conservative():
     """A combiner that ignores the window element still reports the full window.
 
-    TODO(fallback): the handler unions the window without looking at the
+    TODO(reduce_window): the handler unions the window without looking at the
     combiner jaxpr, so it cannot tell that this combiner returns the init value
     untouched and leaves every derivative zero.
     Propagating through the combiner would give every output an empty set.
@@ -352,7 +352,7 @@ def test_reduce_window_generic_accumulator_only_conservative():
 def test_reduce_window_generic_piecewise_constant_combiner_conservative(combiner):
     """A piecewise-constant combiner still reports the full window.
 
-    TODO(fallback): the handler unions the window without looking at the
+    TODO(reduce_window): the handler unions the window without looking at the
     combiner jaxpr, so it cannot tell that the combiner has zero derivative.
     Propagating through the combiner would give every output an empty set.
 
@@ -395,7 +395,7 @@ def test_reduce_window_multiple_operands_conservative():
     and never reads the second one,
     so its dependency on the second operand is an over-approximation.
 
-    TODO(fallback): tracking the combiner would give each output
+    TODO(reduce_window): tracking the combiner would give each output
     exactly the windows of the operands it accumulates.
     """
     x = (jnp.arange(6.0) + 1.0, jnp.arange(6.0) + 2.0)
