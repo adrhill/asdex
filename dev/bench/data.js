@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796122016715,
+  "lastUpdate": 1796145995572,
   "repoUrl": "https://github.com/adrhill/asdex",
   "entries": {
     "Benchmark": [
@@ -25437,6 +25437,135 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.000006148415236629362",
             "extra": "mean: 23.308412883985778 usec\nrounds: 14716"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "adrian.hill@mailbox.org",
+            "name": "Adrian Hill",
+            "username": "adrhill"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b2a3cdf942f44df8af3fcd29d800dc6583ebfa58",
+          "message": "docs: address JOSS review 2 (#242)\n\n* docs(detection): point DensePatternWarning to manual sparsity patterns\n\nWhen detection returns a fully dense pattern, the warning now links to the\ndocs on providing a known sparser pattern manually. The warning's docstring\nand the sparsity detection explanation mention the same option.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs: explain how chunk_size affects memory\n\nThe chunking sections of the Jacobian and Hessian guides now state that\npeak memory grows roughly linearly with chunk_size, that a chunk_size of at\nleast the number of colors behaves like the default, and recommend chunking\nonly when the default runs out of memory.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs: clarify supported input and output shapes\n\nThe quick examples in the README and on the docs landing page state the\nJacobian's dimensions and point to the guides on N-dimensional arrays,\nmultiple arguments, PyTrees, and output formats. The Basic Usage sections of\nthe Jacobian and Hessian guides do the same for their examples.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(detection): point mutable-ref error to manual sparsity patterns\n\nSparsity detection rejects mutable references by design, but decompression\nworks on such functions when the sparsity pattern is provided manually. The\nNotImplementedError message and the mutable-ref warning in the sparsity\ndetection explanation now mention this. New tests cover Jacobians and\nHessians of ref-using functions with a manually provided pattern.\n\nThe docs URL used by the DensePatternWarning moves to _errors.py, next to\n_ISSUES_URL, so that the interpreter can import it too.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* Apply batched suggestions from code review\n\nCo-authored-by: Adrian Hill <adrian.hill@mailbox.org>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T18:26:01+01:00",
+          "tree_id": "98e89143ee9ae1b2f21680aaafc6d0eae6a8415d",
+          "url": "https://github.com/adrhill/asdex/commit/b2a3cdf942f44df8af3fcd29d800dc6583ebfa58"
+        },
+        "date": 1796145994599,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/test_benchmarks.py::test_heat_detection",
+            "value": 789.2014002878932,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00009809268071845102",
+            "extra": "mean: 1.2671036818170993 msec\nrounds: 22"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_heat_coloring",
+            "value": 26136.586458012236,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000008098944779987091",
+            "extra": "mean: 38.2605433806926 usec\nrounds: 8460"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_heat_materialization",
+            "value": 70454.13195747056,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000005021382169436281",
+            "extra": "mean: 14.193631689389733 usec\nrounds: 24292"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_heat_value_and_materialization",
+            "value": 39960.56163096313,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000003966898294160698",
+            "extra": "mean: 25.02467330752323 usec\nrounds: 15761"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_heat_end_to_end",
+            "value": 73672.52032434396,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000002286691835608785",
+            "extra": "mean: 13.5735820574278 usec\nrounds: 24099"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_detection",
+            "value": 174.66120819895045,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003014258291232993",
+            "extra": "mean: 5.725369761904631 msec\nrounds: 21"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_coloring",
+            "value": 2936.8365982895893,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000011509243623104347",
+            "extra": "mean: 340.50243060250574 usec\nrounds: 2673"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_materialization",
+            "value": 1976.9533565298998,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00003232625968051352",
+            "extra": "mean: 505.82882833173 usec\nrounds: 1666"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_value_and_materialization",
+            "value": 2014.685184345951,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00002963772447517552",
+            "extra": "mean: 496.3554642531611 usec\nrounds: 1077"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_end_to_end",
+            "value": 4380.749457175525,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000016917603094016155",
+            "extra": "mean: 228.27144299750643 usec\nrounds: 4070"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_detection",
+            "value": 146.78992206630747,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00008179674519033499",
+            "extra": "mean: 6.81245678125153 msec\nrounds: 64"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_coloring",
+            "value": 27085.924100085493,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000042623024840066365",
+            "extra": "mean: 36.919545233342944 usec\nrounds: 19311"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_materialization",
+            "value": 42016.51266177088,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000060133019768493285",
+            "extra": "mean: 23.80016656903226 usec\nrounds: 15369"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_value_and_materialization",
+            "value": 38367.52217513022,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000005852876244331702",
+            "extra": "mean: 26.06371074565244 usec\nrounds: 13196"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_end_to_end",
+            "value": 43431.93801671145,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000057494865657118135",
+            "extra": "mean: 23.024530925035553 usec\nrounds: 15004"
           }
         ]
       }
