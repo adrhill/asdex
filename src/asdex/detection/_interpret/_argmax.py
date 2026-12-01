@@ -8,7 +8,7 @@ from ._common import (
     _PropState,
     _set_value_bounds,
 )
-from ._elementwise import _prop_zero_derivative
+from ._trivial_pattern import _prop_empty_pattern
 
 
 def _prop_argmax(eqn: JaxprEqn, state: _PropState) -> None:
@@ -20,7 +20,7 @@ def _prop_argmax(eqn: JaxprEqn, state: _PropState) -> None:
     These bounds are stored in ``state.bounds``
     so that downstream ``gather``/``scatter``/``dynamic_slice`` handlers
     can enumerate possible index values
-    instead of falling back to conservative.
+    instead of returning a dense pattern.
 
     Example: y = argmax([a, b, c]) → y ∈ {0, 1, 2}
         Input index sets:  [{0}, {1}, {2}]
@@ -33,7 +33,7 @@ def _prop_argmax(eqn: JaxprEqn, state: _PropState) -> None:
 
     https://docs.jax.dev/en/latest/_autosummary/jax.lax.argmax.html
     """
-    _prop_zero_derivative(eqn, state)
+    _prop_empty_pattern(eqn, state)
 
     axes = eqn.params["axes"]
     in_shape = _atom_shape(eqn.invars[0])

@@ -1,5 +1,7 @@
 """Tests for elementwise operation propagation."""
 
+import functools
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -259,7 +261,7 @@ def test_convert_element_type_propagates_const():
     """convert_element_type propagates const values for downstream gather.
 
     JAX inserts convert_element_type (int64 → int32) before gather.
-    Without const propagation, the gather falls back to conservative.
+    Without const propagation, the gather falls back to a dense pattern.
     """
     indices = jnp.array([2, 0, 1])
 
@@ -477,10 +479,10 @@ def test_div_bounds_skip_zero_crossing_divisor():
     """Division bounds are not propagated when divisor spans zero.
 
     When the divisor range includes zero, interval division is undefined,
-    so bounds should not be propagated and the consumer falls back to conservative.
+    so bounds should not be propagated and the consumer falls back to a dense pattern.
     argmax(x[:3]) ∈ {0,1,2}, so idx-1 ∈ {-1,0,1} which spans zero.
     lax.div(6, idx-1) is undefined at zero, so bounds are dropped.
-    Without bounds, dynamic_slice falls back to conservative (all index sets).
+    Without bounds, dynamic_slice falls back to a dense pattern (all index sets).
     """
 
     def f(x):
@@ -490,7 +492,7 @@ def test_div_bounds_skip_zero_crossing_divisor():
         return lax.dynamic_slice(x, (start,), (2,))
 
     result = jacobian_sparsity(f, np.zeros(5)).todense().astype(int)
-    # All 1s: conservative fallback since div bounds span zero.
+    # All 1s: dense pattern since div bounds span zero.
     expected = np.ones((2, 5), dtype=int)
     np.testing.assert_array_equal(result, expected)
 
@@ -607,14 +609,14 @@ def test_clamp_bounds_propagate_to_dynamic_slice():
 @pytest.mark.elementwise
 @pytest.mark.fallback
 def test_clip_of_unbounded_index_is_conservative():
-    """Clipping an index that has no bounds falls back to conservative.
+    """Clipping an index that has no bounds falls back to a dense pattern.
 
     ``max`` and ``min`` only propagate bounds when *both* operands are bounded,
     so clipping an otherwise unknown index does not currently bound it.
 
     TODO(max/min): clip fixes the result to [0, 2] whatever the index is,
     so the precise pattern enumerates start positions {0,1,2}, giving
-    rows [1, 1, 1, 0] and [0, 1, 1, 1] instead of the all-ones fallback.
+    rows [1, 1, 1, 0] and [0, 1, 1, 1] instead of the all-ones pattern.
     Reaching it means treating a missing operand interval as the dtype's
     full range, which is exact for integers but needs care for floats (NaN).
     """
@@ -703,7 +705,7 @@ def test_clip_brings_index_back_under_enumeration_cap():
     """Clipping a wide interval makes bounded enumeration viable again.
 
     argmax over 100 elements has bounds [0, 99], which exceeds
-    ``_MAX_ENUM_COMBINATIONS`` and falls back to conservative.
+    ``_MAX_ENUM_COMBINATIONS`` and falls back to a dense pattern.
     Clipping to [0, 3] leaves 4 combinations, so the gather is precise.
     """
 
@@ -1490,7 +1492,7 @@ def test_wrapped_add_bounds_are_dropped_before_narrowing(narrow):
     Narrowing that interval would claim the single start 21,
     but JAX starts the slice anywhere in 21..26 or more.
     The overflowing sum must lose its bounds,
-    so the slice falls back to a conservative pattern.
+    so the slice falls back to a dense pattern.
     """
 
     def f(x):
@@ -1657,3 +1659,101 @@ def test_reduce_precision_is_elementwise():
 
     x = jnp.arange(1.0, 4.0)
     assert_jacobian_sparsity_exact(f, x)
+
+
+# convert_element_type from inexact to integer or boolean
+
+
+@pytest.mark.elementwise
+@pytest.mark.parametrize("dtype", [jnp.int32, jnp.uint8, jnp.bool_])
+def test_convert_inexact_to_integer_zero_derivative(dtype):
+    """Casting a float to an integer or boolean is piecewise constant.
+
+    Casting back to float does not bring the dependencies back.
+    """
+
+    def f(x):
+        return x.astype(dtype).astype(jnp.float32)
+
+    x = np.array([0.5, 1.5, 2.5], dtype=np.float32)
+    assert_jacobian_sparsity_exact(f, x, fallbacks=())
+
+
+@pytest.mark.elementwise
+def test_convert_complex_to_integer_zero_derivative():
+    """Complex dtypes are inexact too, so casting them to an integer zeroes."""
+
+    def f(x):
+        z = x.astype(jnp.complex64)
+        return lax.convert_element_type(lax.real(z), jnp.int32).astype(jnp.float32)
+
+    x = np.array([0.5, 1.5, 2.5], dtype=np.float32)
+    assert_jacobian_sparsity_exact(f, x, fallbacks=())
+
+
+@pytest.mark.elementwise
+def test_convert_complex_to_float_keeps_dependencies():
+    """Casting between inexact dtypes, including complex to real, is the identity."""
+
+    def f(x):
+        return lax.convert_element_type(x.astype(jnp.complex64), jnp.float32)
+
+    x = np.array([0.5, 1.5, 2.5], dtype=np.float32)
+    assert_jacobian_sparsity_exact(f, x, fallbacks=())
+
+
+@pytest.mark.elementwise
+@pytest.mark.parametrize(
+    "f",
+    [
+        lambda n: n.astype(jnp.float32) * 2,
+        lambda n: (n + 1).astype(jnp.float32) * 2,
+    ],
+    ids=["cast", "arithmetic_then_cast"],
+)
+def test_convert_integer_input_to_float_zero_derivative(f):
+    """Integer inputs carry no dependencies, with or without integer arithmetic first.
+
+    ``jax.jacobian`` with ``allow_int`` gives them a ``float0`` tangent,
+    so their Jacobian is zero.
+    """
+    assert_jacobian_sparsity_exact(
+        f,
+        np.arange(3, dtype=np.int32),
+        reference=functools.partial(jax.jacobian, allow_int=True),
+        fallbacks=(),
+    )
+
+
+@pytest.mark.array_ops
+def test_convert_float_to_integer_keeps_const():
+    """The const value survives a cast from float to integer, so the gather stays precise."""
+
+    def f(x):
+        return x[jnp.array([2.0, 0.0]).astype(jnp.int32)]
+
+    assert_jacobian_sparsity_exact(f, np.arange(1.0, 4.0), fallbacks=())
+
+
+@pytest.mark.array_ops
+def test_convert_float_to_integer_keeps_bounds():
+    """Value bounds survive a round trip through float, so the slice enumerates its starts.
+
+    The start depends on the traced x and may be 0 or 1,
+    so the union over both windows is the tightest global pattern,
+    while the Jacobian at a single point selects one of them.
+    """
+
+    def f(x):
+        start = jnp.argmax(x[:2]).astype(jnp.float32).astype(jnp.int32)
+        return lax.dynamic_slice(x, (start,), (2,))
+
+    result = assert_jacobian_sparsity_conservative(f, np.arange(1.0, 5.0), fallbacks=())
+    expected = np.array(
+        [
+            [1, 1, 0, 0],  # out[0] = x[start], start ∈ {0, 1}
+            [0, 1, 1, 0],  # out[1] = x[start + 1]
+        ],
+        dtype=int,
+    )
+    np.testing.assert_array_equal(result.todense(), expected)

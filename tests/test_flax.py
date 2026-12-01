@@ -33,7 +33,7 @@ import pytest
 from flax import nnx
 from flax.linen.pooling import max_pool
 
-from asdex import jacobian_sparsity
+from asdex import DensePatternWarning, jacobian_sparsity
 
 # ResNet
 # Adapted from https://github.com/jax-ml/bonsai/blob/main/bonsai/models/resnet/modeling.py
@@ -356,16 +356,20 @@ def _make_vit_fn():
 @pytest.mark.slow
 @pytest.mark.jacobian
 def test_resnet_sparsity_detection():
-    """Jacobian sparsity detection traces through a ResNet without errors."""
+    """Jacobian sparsity detection traces a ResNet with max pooling precisely.
+
+    Global average pooling feeds every pixel into every logit,
+    so the pattern is dense by nature, not because of a fallback.
+    """
     resnet_fn = _make_resnet_fn()
     input_shape = (8, 8, 3)
 
-    sparsity = jacobian_sparsity(resnet_fn, np.zeros(input_shape))
+    with pytest.warns(DensePatternWarning, match="No primitives without a precise"):
+        result = jacobian_sparsity(resnet_fn, np.zeros(input_shape))
 
-    n_in = 8 * 8 * 3
-    assert sparsity.n == n_in
-    assert sparsity.m == 4
-    assert sparsity.nnz > 0
+    assert result._fallbacks == ()
+    assert result.shape == (4, 8 * 8 * 3)
+    assert result.nnz == 4 * 8 * 8 * 3
 
 
 @pytest.mark.slow

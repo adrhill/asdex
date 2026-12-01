@@ -2,10 +2,12 @@
 
 Verifies that _seed_const_vals and _forward_const_vals correctly transfer
 concrete index values into jit-wrapped and custom_jvp functions,
-enabling precise gather/scatter tracking instead of conservative fallback.
+enabling precise gather/scatter tracking instead of a dense pattern.
 
 https://docs.jax.dev/en/latest/jaxpr.html
 """
+
+import logging
 
 import jax
 import jax.numpy as jnp
@@ -427,8 +429,12 @@ def test_remat3_checkpoint_name(policy):
 
 
 @pytest.mark.elementwise
-def test_unknown_hi_primitive_raises():
-    """HiJax primitives without a handler raise instead of guessing a pattern."""
+def test_unknown_hi_primitive_falls_back_conservatively(caplog):
+    """HiJax primitives without a handler fall back to a conservative pattern.
+
+    The fallback is named after the HiJax primitive's module and class,
+    with a ``hijax:`` prefix.
+    """
 
     class Double(HiPrim):
         def __init__(self, aval):
@@ -442,10 +448,25 @@ def test_unknown_hi_primitive_raises():
             return 2 * x
 
     def f(x):
-        return Double(jax.typeof(x))(x)
+        return jnp.concatenate([Double(jax.typeof(x[:2]))(x[:2]), x[2:]])
 
-    with pytest.raises(NotImplementedError, match="HiJax primitive 'Double'"):
-        jacobian_sparsity(f, np.zeros(3))
+    with caplog.at_level(logging.INFO, logger="asdex.detection"):
+        sparsity = jacobian_sparsity(f, np.zeros(3))
+
+    expected = np.array(
+        [
+            [1, 1, 0],
+            [1, 1, 0],
+            [0, 0, 1],
+        ]
+    )
+    np.testing.assert_array_equal(sparsity.todense().astype(int), expected)
+    name = f"hijax:{__name__}.Double"
+    assert sparsity._fallbacks == (name,)
+    (record,) = caplog.records
+    assert record.message.startswith(
+        f"No precise handler for primitive '{name}', falling back to a conservative pattern."
+    )
 
 
 @pytest.mark.array_ops
@@ -457,7 +478,7 @@ def test_jit_const_output_escapes_to_outer_consumer():
     from the inner jaxpr's outputs to the outer equation's outvars,
     mirroring the existing bounds forwarding.
     The outer matmul can then skip the known zeros,
-    keeping the diagonal pattern instead of a dense fallback.
+    keeping the diagonal pattern instead of a dense one.
     """
 
     @jax.jit

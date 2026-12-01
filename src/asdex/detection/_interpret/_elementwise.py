@@ -29,6 +29,7 @@ from ._common import (
     _ternary_value_bounds,
     _union_elementwise,
 )
+from ._trivial_pattern import _prop_empty_pattern
 
 
 def _is_integer_division_undefined(in1_val: np.ndarray, in2_val: np.ndarray) -> bool:
@@ -93,7 +94,7 @@ def _propagate_const(eqn: JaxprEqn, state: _PropState) -> None:
     If both inputs are statically known,
     apply the matching numpy ufunc and store the result.
     Without this, downstream handlers (e.g. ``gather``, ``scatter``) cannot resolve
-    static index arrays and fall back to conservative.
+    static index arrays and fall back to a dense pattern.
     """
     ufunc = _BINARY_CONST_UFUNCS.get(eqn.primitive.name)
     if ufunc is not None:
@@ -129,7 +130,7 @@ def _lax_round(val: np.ndarray, rounding_method: lax.RoundingMethod) -> np.ndarr
 # Its dispatch case exists only to propagate consts for exactly these primitives,
 # so a missing key can only mean the dict and the case drifted apart.
 # Raising KeyError surfaces that, instead of silently breaking the const chain
-# and degrading downstream gather/scatter to a conservative pattern.
+# and making downstream gather/scatter fall back to a conservative pattern.
 # _BINARY_CONST_UFUNCS is looked up with .get instead,
 # because its handlers are shared with primitives it deliberately leaves out.
 # For example, _prop_binary_const also handles complex and polygamma,
@@ -145,12 +146,6 @@ _UNARY_CONST_UFUNCS: dict[str, Callable[[np.ndarray], np.ndarray]] = {
 
 
 # Building blocks (private)
-
-
-def _zero_derivative(eqn: JaxprEqn, state: _PropState) -> None:
-    """Set empty index sets for zero-derivative outputs."""
-    for outvar in eqn.outvars:
-        state.indices[outvar] = _empty_index_sets(_atom_numel(outvar))
 
 
 def _binary_elementwise(
@@ -290,24 +285,6 @@ def _propagate_bounds_extremum(
 # Each corresponds to exactly one dispatch case in _prop_dispatch.
 
 
-def _prop_zero_derivative(eqn: JaxprEqn, state: _PropState) -> None:
-    """Zero-derivative primitives (floor, ceil, sign, ...).
-
-    Operations with zero derivative almost everywhere.
-    Their outputs are piecewise constant,
-    so infinitesimal input changes don't affect outputs.
-
-    Mathematically, for f in {floor, ceil, sign, ...}:
-        ∂f/∂x = 0  (almost everywhere)
-    Therefore, output elements have no dependencies on input elements.
-
-    Example: y = floor(x) where x = [1.7, 2.3, 3.9]
-        Input index sets:  [{0}, {1}, {2}]
-        Output index sets: [{}, {}, {}]  (empty sets, no dependence)
-    """
-    _zero_derivative(eqn, state)
-
-
 def _prop_zero_derivative_const(eqn: JaxprEqn, state: _PropState) -> None:
     """Zero-derivative primitives that also propagate const values.
 
@@ -315,7 +292,7 @@ def _prop_zero_derivative_const(eqn: JaxprEqn, state: _PropState) -> None:
     where the output is zero-derivative
     but the concrete result may be needed by downstream handlers.
     """
-    _zero_derivative(eqn, state)
+    _prop_empty_pattern(eqn, state)
     _propagate_const(eqn, state)
 
 
@@ -326,13 +303,13 @@ def _prop_zero_derivative_unary_const(eqn: JaxprEqn, state: _PropState) -> None:
     which appear in integer index arithmetic
     (e.g. inside the ``jnp.floor_divide`` expansion).
     Without const propagation here the chain breaks
-    and downstream gather/scatter falls back to conservative.
+    and downstream gather/scatter falls back to a dense pattern.
 
     Indexes ``_UNARY_CONST_UFUNCS`` directly,
     so a primitive added to the dispatch case but not to the dict
     raises instead of silently skipping const propagation.
     """
-    _zero_derivative(eqn, state)
+    _prop_empty_pattern(eqn, state)
     match eqn.primitive.name:
         case "round":
             rounding_method = eqn.params["rounding_method"]
@@ -565,19 +542,26 @@ def _prop_convert_element_type(
 ) -> None:
     """Type conversion (e.g., float32 → float64) changes dtype without changing values.
 
-    Dependencies pass through unchanged.
-    The Jacobian is the identity matrix.
+    Dependencies pass through unchanged and the Jacobian is the identity matrix.
+    Casts to an integer or boolean dtype are the exception and not differentiable:
+    ``_prop_jaxpr`` empties the output index sets,
+    and integer indices computed from inputs (e.g. ``x[0].astype(int)``)
+    stop spreading dependencies into gather, scatter and dynamic_slice.
 
     Also propagates const values and value bounds with the new dtype
     so downstream gather/scatter can resolve static indices.
     JAX inserts ``convert_element_type`` for index dtype changes
     (e.g. int64 → int32) before gather/scatter;
     without const propagation here the chain breaks
-    and gathers fall back to conservative.
+    and gathers fall back to a dense pattern.
 
     Example: y = x.astype(float64) where x = [a, b, c]
         Input index sets:  [{0}, {1}, {2}]
         Output index sets: [{0}, {1}, {2}]
+
+    Example: y = x.astype(int32) where x = [a, b, c]
+        Input index sets:  [{0}, {1}, {2}]
+        Output index sets: [{}, {}, {}]
 
     Jaxpr:
         invars[0]: input array
@@ -587,6 +571,8 @@ def _prop_convert_element_type(
     """
     state.indices[eqn.outvars[0]] = _index_sets(state, eqn.invars[0])
 
+    # Consts and bounds keep flowing through every cast,
+    # since downstream index handlers need them most after a cast to an integer.
     in_val = _atom_const_val(eqn.invars[0], state)
     if in_val is not None:
         new_dtype = eqn.params.get("new_dtype")
