@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796145995572,
+  "lastUpdate": 1797562921192,
   "repoUrl": "https://github.com/adrhill/asdex",
   "entries": {
     "Benchmark": [
@@ -25566,6 +25566,135 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0000057494865657118135",
             "extra": "mean: 23.024530925035553 usec\nrounds: 15004"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "adrian.hill@mailbox.org",
+            "name": "Adrian Hill",
+            "username": "adrhill"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a6b065e1537f0c8ada91df275bbbf00d9f77be59",
+          "message": "docs(paper): fix references flagged by JOSS editor (#244)\n\n* docs(paper): specify Brusselator speedup is in table 4\n\n* docs(paper): specify DI and SCT are peer-reviewed\n\n* docs(paper): fix difflow and POUNCE Zenodo versions\n\n* docs(paper): fix NLSolve author name\n\n* docs(paper): remove \"an\"\n\n* docs(paper): use HTTPS everywhere?\n\n* docs(paper): drop outdated JAX version",
+          "timestamp": "2026-12-18T12:00:25+09:00",
+          "tree_id": "8fe2b587861ea26435d52336ce633367402a81ed",
+          "url": "https://github.com/adrhill/asdex/commit/a6b065e1537f0c8ada91df275bbbf00d9f77be59"
+        },
+        "date": 1797562919836,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/test_benchmarks.py::test_heat_detection",
+            "value": 955.3192583230742,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00008059315973379818",
+            "extra": "mean: 1.0467704814779475 msec\nrounds: 27"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_heat_coloring",
+            "value": 32979.17540571476,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000003292258409366249",
+            "extra": "mean: 30.322165054093983 usec\nrounds: 8373"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_heat_materialization",
+            "value": 98447.91242467388,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000022480692424427748",
+            "extra": "mean: 10.157655712254302 usec\nrounds: 32011"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_heat_value_and_materialization",
+            "value": 70455.95762170252,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000026837845269573",
+            "extra": "mean: 14.193263902100034 usec\nrounds: 15771"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_heat_end_to_end",
+            "value": 100724.68722660298,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000001631878683924663",
+            "extra": "mean: 9.928052670446855 usec\nrounds: 31061"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_detection",
+            "value": 209.6158828009182,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00013567073609346456",
+            "extra": "mean: 4.770630863643791 msec\nrounds: 22"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_coloring",
+            "value": 3837.8161872092965,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000015946216551344547",
+            "extra": "mean: 260.56485022206317 usec\nrounds: 3158"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_materialization",
+            "value": 2442.580348181626,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000027275019254036634",
+            "extra": "mean: 409.4031136967298 usec\nrounds: 2278"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_value_and_materialization",
+            "value": 2407.979798246127,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000030258065941458756",
+            "extra": "mean: 415.28587603947454 usec\nrounds: 1081"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_end_to_end",
+            "value": 5823.172026405175,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000013998383747729257",
+            "extra": "mean: 171.72771050992478 usec\nrounds: 4919"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_detection",
+            "value": 169.68200187597176,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0002059549782288684",
+            "extra": "mean: 5.893376957745614 msec\nrounds: 71"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_coloring",
+            "value": 32586.60613986682,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000004571730843756978",
+            "extra": "mean: 30.687454707858905 usec\nrounds: 24640"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_materialization",
+            "value": 50267.002314562116,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000006269411127382933",
+            "extra": "mean: 19.893766366694692 usec\nrounds: 13457"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_value_and_materialization",
+            "value": 39493.873237933585,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000073273959764798045",
+            "extra": "mean: 25.320383087660975 usec\nrounds: 15208"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_end_to_end",
+            "value": 49449.93178694607,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00000629267384938481",
+            "extra": "mean: 20.222474811663595 usec\nrounds: 18203"
           }
         ]
       }
