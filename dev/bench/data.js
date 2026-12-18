@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797562921192,
+  "lastUpdate": 1797581746469,
   "repoUrl": "https://github.com/adrhill/asdex",
   "entries": {
     "Benchmark": [
@@ -25695,6 +25695,135 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.00000629267384938481",
             "extra": "mean: 20.222474811663595 usec\nrounds: 18203"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "adrian.hill@mailbox.org",
+            "name": "Adrian Hill",
+            "username": "adrhill"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2996f2b95f7fee3648274cd014e4e41126712063",
+          "message": "docs(paper): render all references in sentence case (#245)",
+          "timestamp": "2026-12-18T17:15:03+09:00",
+          "tree_id": "ffaf0097d67d8d6b51357af8802384fcf31b33c6",
+          "url": "https://github.com/adrhill/asdex/commit/2996f2b95f7fee3648274cd014e4e41126712063"
+        },
+        "date": 1797581745046,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/test_benchmarks.py::test_heat_detection",
+            "value": 1283.2257626542414,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00023244975415771758",
+            "extra": "mean: 779.2861000012863 usec\nrounds: 20"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_heat_coloring",
+            "value": 36314.009766786636,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000002164425823615064",
+            "extra": "mean: 27.537581402388007 usec\nrounds: 6818"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_heat_materialization",
+            "value": 131368.24153555595,
+            "unit": "iter/sec",
+            "range": "stddev: 9.70613834894773e-7",
+            "extra": "mean: 7.612189889360294 usec\nrounds: 24746"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_heat_value_and_materialization",
+            "value": 94545.21891933607,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000001236237967135565",
+            "extra": "mean: 10.576949436789377 usec\nrounds: 18017"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_heat_end_to_end",
+            "value": 131878.53429683505,
+            "unit": "iter/sec",
+            "range": "stddev: 8.670240535177517e-7",
+            "extra": "mean: 7.5827351686300855 usec\nrounds: 25537"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_detection",
+            "value": 238.2193305147768,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0004526926694952803",
+            "extra": "mean: 4.197812150000857 msec\nrounds: 20"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_coloring",
+            "value": 4044.8534892104954,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000010448846027197977",
+            "extra": "mean: 247.22774327116292 usec\nrounds: 3790"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_materialization",
+            "value": 2924.6826696328444,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000023928004984405638",
+            "extra": "mean: 341.9174361660019 usec\nrounds: 2671"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_value_and_materialization",
+            "value": 2880.231357759043,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000022088608672666498",
+            "extra": "mean: 347.1943312144367 usec\nrounds: 1416"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_convnet_end_to_end",
+            "value": 7004.042412523435,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000010576580145285627",
+            "extra": "mean: 142.77469225657035 usec\nrounds: 4507"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_detection",
+            "value": 206.58230126029116,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003087678115567087",
+            "extra": "mean: 4.84068574074026 msec\nrounds: 81"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_coloring",
+            "value": 36789.94875854902,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000001827702607357153",
+            "extra": "mean: 27.181337124521715 usec\nrounds: 27432"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_materialization",
+            "value": 82720.25387963375,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000001950571429850382",
+            "extra": "mean: 12.088937752235385 usec\nrounds: 12643"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_value_and_materialization",
+            "value": 72504.95462879894,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000026276095012157936",
+            "extra": "mean: 13.792160896033447 usec\nrounds: 12592"
+          },
+          {
+            "name": "tests/test_benchmarks.py::test_rosenbrock_end_to_end",
+            "value": 84710.4663115463,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000020950678964328996",
+            "extra": "mean: 11.804916718581405 usec\nrounds: 19284"
           }
         ]
       }
