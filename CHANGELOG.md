@@ -1,5 +1,13 @@
 # asdex
 
+## Version `v1.0.0`
+First major release, accompanying the asdex paper in the Journal of Open Source Software (JOSS).
+
+* ![Enhancement][badge-enhancement] Stop reporting `io_callback` as a fallback, matching `pure_callback` ([#236])
+* ![Documentation][badge-docs] Explain that mutable references are unsupported by design ([#236])
+* ![Documentation][badge-docs] Point to manually provided sparsity patterns from the mutable reference error and from `DensePatternWarning` ([#242])
+* ![Documentation][badge-docs] Clarify supported input and output shapes and the memory cost of `chunk_size` ([#242])
+
 ## Version `v0.6.2`
 * ![Feature][badge-feature] Fall back to a conservative pattern, where every output depends on every input, for primitives without a handler, instead of raising `NotImplementedError`.
   Primitives on mutable refs (`jax.new_ref`) still raise, since writes flow into their inputs ([#230])
@@ -194,6 +202,8 @@ J = asdex.jacobian(f, x, y, argnums=(0, 1))(x, y)
 * ![Feature][badge-feature] Initial release ([#70])
 
 <!-- Only link to pull requests in this changelog, not issues. -->
+[#242]: https://github.com/adrhill/asdex/pull/242
+[#236]: https://github.com/adrhill/asdex/pull/236
 [#235]: https://github.com/adrhill/asdex/pull/235
 [#234]: https://github.com/adrhill/asdex/pull/234
 [#232]: https://github.com/adrhill/asdex/pull/232

@@ -1,6 +1,6 @@
 [project]
 name = "asdex"
-version = "0.6.2"
+version = "1.0.0"
 description = "Automatic Sparse Differentiation in JAX"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -28,7 +28,7 @@ keywords = [
     "scientific-computing",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
