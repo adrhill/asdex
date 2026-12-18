@@ -16,13 +16,15 @@ ASD exploits sparsity to reduce the cost of computing sparse Jacobians and Hessi
 src/asdex/
 ├── __init__.py         # Public API
 ├── _arguments.py       # Argument handling and validation (argnums, kwargs binding, dtype/structure checks)
-├── _check.py           # Correctness checks (check_jacobian_correctness, check_hessian_correctness)
+├── _check.py           # Correctness checks (check_jacobian_correctness, check_hessian_correctness, check_coloring_*)
+├── _defaults.py        # Default keyword-argument values shared across the public API
 ├── _display.py         # Display/formatting utilities
-├── _errors.py          # Errors and warnings (VerificationError, InvalidColoringError, DenseColoringWarning)
+├── _docstrings.py      # Shared docstring fragments, interpolated by @_fill_doc
+├── _errors.py          # Errors and warnings (VerificationError, InvalidColoringError, DenseColoringWarning, DensePatternWarning)
 ├── _plotting.py        # Matplotlib visualizations for SparsityPattern and ColoredPattern
 ├── coloring/           # Graph coloring (row, column, symmetric) and convenience functions
 ├── decompression/      # Compress (one VJP/JVP/HVP per color, producing B) then decompress it into the sparse matrix, plus the public API
-├── detection/          # Jacobian and Hessian sparsity detection via jaxpr analysis
+├── detection/          # Jacobian and Hessian sparsity detection via jaxpr analysis (_api.py: public entry points)
 │   └── _interpret/     # Custom jaxpr interpreter for index set propagation
 ├── _differentiation.py # Batched-AD engine: one VJP/JVP/HVP per color, producing the compressed matrix B
 ├── _pattern.py         # SparsityPattern and ColoredPattern data structures
@@ -55,14 +57,14 @@ uv run pytest              # run tests
 ### Jacobians
 
 ```
-jacobian(f, input_shape)(x)          # one-call API
+jacobian(f, *sample_args)(x)            # one-call API (jacfwd / jacrev fix the mode)
 jacobian_from_coloring(f, coloring)(x)  # from pre-computed coloring
   │
   ├─ 1. DETECTION
-  │     jacobian_sparsity(f, input_shape)
+  │     jacobian_sparsity(f, *sample_args)
   │     ├─ make_jaxpr(f) → jaxpr
   │     ├─ _prop_jaxpr() → index sets
-  │     └─ SparsityPattern
+  │     └─ SparsityPattern (with _fallbacks; DensePatternWarning if fully dense)
   │
   ├─ 2. COLORING
   │     jacobian_coloring_from_sparsity(sparsity)
@@ -71,18 +73,18 @@ jacobian_from_coloring(f, coloring)(x)  # from pre-computed coloring
         Compress:   one VJP or JVP per color → B
         Decompress: scatter B into the pattern
 
-Precompute: jacobian_coloring(f, shape) = detect + color
+Precompute: jacobian_coloring(f, *sample_args) = detect + color
 ```
 
 ### Hessians
 
 ```
-hessian(f, input_shape)(x)          # one-call API
+hessian(f, *sample_args)(x)            # one-call API
 hessian_from_coloring(f, coloring)(x)  # from pre-computed coloring
   │
   ├─ 1. DETECTION
-  │     hessian_sparsity(f, input_shape)
-  │     └─ jacobian_sparsity(grad(f), input_shape)
+  │     hessian_sparsity(f, *sample_args)
+  │     └─ jacobian_sparsity(grad(f), *sample_args)
   │
   ├─ 2. COLORING
   │     hessian_coloring_from_sparsity(sparsity)
@@ -91,7 +93,7 @@ hessian_from_coloring(f, coloring)(x)  # from pre-computed coloring
         Compress:   one HVP per color (fwd-over-rev) → B
         Decompress: scatter B into the pattern
 
-Precompute: hessian_coloring(f, shape) = detect + color_symmetric
+Precompute: hessian_coloring(f, *sample_args) = detect + color_symmetric
 ```
 
 The decompression step splits into compress (build the dense `B`) and decompress (scatter `B` into the pattern),
