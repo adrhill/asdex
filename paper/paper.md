@@ -79,7 +79,7 @@ in Julia [@bezanson2017julia], through the combination of
 and `SparseMatrixColorings.jl` (SMC) [@montoison2025revisiting_coloring] for coloring.
 These packages, to which the present authors contributed,
 now serve as core sparse differentiation infrastructure for downstream software such as `NonlinearSolve.jl` [@pal2026nonlinearsolve].
-The speedups ASD enables are documented, e.g., in @hill2025sct_paper:
+The speedups ASD enables are documented, e.g., in @hill2025sct_paper [Table 4]:
 the Jacobian of a discretized Brusselator PDE with 73,728 inputs and outputs requires only 10 colors,
 so once detection and coloring are prepared, ASD computes it about 7,300 times faster than standard AD.
 
@@ -106,7 +106,7 @@ The sparse linear solver `JAX-AMG`[^gh-jax-amg] [@liu2026jax_amg] combines `jaxp
 while the finite element framework `tatva`[^gh-tatva] [@pundir2026tatva] pairs `jaxpr`-based detection with greedy distance-2 coloring from its companion package `tatva-coloring`.
 
 We built `asdex` rather than contributing to the general-purpose packages above because none of them combined the "proper" sparsity detection paradigm (`jaxpr` tracing, which `asdex` implements) with the state-of-the-art coloring techniques (distance-2 and star colorings).
-In addition, unlike `sparsejac` and `sparsediffax` which were designed as research prototypes, `asdex` comes with an extensive documentation, a comprehensive test suite and a generic API that preserves a lot of JAX's flexibility (see below).
+In addition, unlike `sparsejac` and `sparsediffax` which were designed as research prototypes, `asdex` comes with extensive documentation, a comprehensive test suite and a generic API that preserves a lot of JAX's flexibility (see below).
 In other words, we built it to become a production-ready sparse differentiation toolbox which doesn't rely on any Julia runtime.
 Additionally, many of the alternatives listed above were made public only recently (we became aware of the concurrent works `JAX-AMG` and `tatva` as we were writing up this paper).
 
@@ -218,9 +218,9 @@ Generative AI tools (Anthropic's Claude Opus 4.5 to 5.5 and Fable 5 models) were
 All AI-generated code and text were reviewed and verified by the authors.
 The design of `asdex` is based directly on prior work by the authors that was written without generative AI tools,
 namely the peer-reviewed Julia packages
-`DifferentiationInterface.jl` [@dalle2025di_paper],
-`SparseConnectivityTracer.jl` [@hill2025sct_paper],
-and `SparseMatrixColorings.jl` [@montoison2025revisiting_coloring],
+`DifferentiationInterface.jl` [@dalle2025di_paper]
+and `SparseConnectivityTracer.jl` [@hill2025sct_paper],
+as well as `SparseMatrixColorings.jl` [@montoison2025revisiting_coloring],
 from which it inherits its algorithmic approach.
 
 # Acknowledgements
