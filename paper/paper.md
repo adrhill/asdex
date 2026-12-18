@@ -218,9 +218,9 @@ Generative AI tools (Anthropic's Claude Opus 4.5 to 5.5 and Fable 5 models) were
 All AI-generated code and text were reviewed and verified by the authors.
 The design of `asdex` is based directly on prior work by the authors that was written without generative AI tools,
 namely the peer-reviewed Julia packages
-`DifferentiationInterface.jl` [@dalle2025di_paper],
-`SparseConnectivityTracer.jl` [@hill2025sct_paper],
-and `SparseMatrixColorings.jl` [@montoison2025revisiting_coloring],
+`DifferentiationInterface.jl` [@dalle2025di_paper]
+and `SparseConnectivityTracer.jl` [@hill2025sct_paper],
+as well as `SparseMatrixColorings.jl` [@montoison2025revisiting_coloring],
 from which it inherits its algorithmic approach.
 
 # Acknowledgements
