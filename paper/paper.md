@@ -106,7 +106,7 @@ The sparse linear solver `JAX-AMG`[^gh-jax-amg] [@liu2026jax_amg] combines `jaxp
 while the finite element framework `tatva`[^gh-tatva] [@pundir2026tatva] pairs `jaxpr`-based detection with greedy distance-2 coloring from its companion package `tatva-coloring`.
 
 We built `asdex` rather than contributing to the general-purpose packages above because none of them combined the "proper" sparsity detection paradigm (`jaxpr` tracing, which `asdex` implements) with the state-of-the-art coloring techniques (distance-2 and star colorings).
-In addition, unlike `sparsejac` and `sparsediffax` which were designed as research prototypes, `asdex` comes with an extensive documentation, a comprehensive test suite and a generic API that preserves a lot of JAX's flexibility (see below).
+In addition, unlike `sparsejac` and `sparsediffax` which were designed as research prototypes, `asdex` comes with extensive documentation, a comprehensive test suite and a generic API that preserves a lot of JAX's flexibility (see below).
 In other words, we built it to become a production-ready sparse differentiation toolbox which doesn't rely on any Julia runtime.
 Additionally, many of the alternatives listed above were made public only recently (we became aware of the concurrent works `JAX-AMG` and `tatva` as we were writing up this paper).
 
