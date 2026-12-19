@@ -32,6 +32,10 @@ affiliations:
     index: 3
 date: 8 October 2026
 bibliography: paper.bib
+reviewers:
+  - github: QRMM
+    name: Jiayue Lou
+    orcid: 0009-0003-2586-5457
 ---
 
 # Summary
