@@ -355,27 +355,19 @@ def _make_vit_fn():
 
 @pytest.mark.slow
 @pytest.mark.jacobian
-@pytest.mark.fallback
 def test_resnet_sparsity_detection():
-    """Jacobian sparsity detection traces through a ResNet without errors.
+    """Jacobian sparsity detection traces a ResNet with max pooling precisely.
 
-    TODO(reduce_window_max): ResNet uses max_pool,
-    which lowers to the reduce_window_max primitive.
-    Without a handler, it falls back to a conservative pattern,
-    which makes the whole pattern dense.
+    Global average pooling feeds every pixel into every logit,
+    so the pattern is dense by nature, not because of a fallback.
     """
     resnet_fn = _make_resnet_fn()
     input_shape = (8, 8, 3)
 
-    with pytest.warns(
-        DensePatternWarning,
-        match="for primitives without a precise handler: reduce_window_max\\.",
-    ):
+    with pytest.warns(DensePatternWarning, match="No primitives without a precise"):
         result = jacobian_sparsity(resnet_fn, np.zeros(input_shape))
 
-    # TODO(fallback): reduce_window_max is the only primitive without a handler.
-    # Once it has one, this tuple is empty and the pattern may no longer be dense.
-    assert result._fallbacks == ("reduce_window_max",)
+    assert result._fallbacks == ()
     assert result.shape == (4, 8 * 8 * 3)
     assert result.nnz == 4 * 8 * 8 * 3
 
