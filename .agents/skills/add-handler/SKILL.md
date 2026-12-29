@@ -90,7 +90,7 @@ Try to break the implementation by testing inputs the handler might not expect:
 - **Degenerate shapes**: size-0 dimensions (must not crash, should return empty index sets), size-1 dimensions, scalar inputs (where the primitive supports them).
 - **Boundary parameters**: empty parameter lists, all-dimensions, single-dimension, negative indices (if applicable).
 - **Compositions**: the primitive chained with itself (e.g. double-reverse, transpose-of-transpose) or with related ops.
-- **Non-contiguous patterns**: inputs where dependencies are not simply `{i}` per element (e.g. from a prior broadcast or reduction) to verify that set merging is correct and that the handler never mutates a set read from state.
+- **Non-contiguous patterns**: inputs where dependencies are not simply `{i}` per element (e.g. from a prior broadcast or reduction) to verify that set merging is correct.
 - **Conservative audit**: for each test case, verify the result is strictly sparser than what `_prop_dense_pattern()` would produce. If the handler silently falls back to a dense pattern on any shape the primitive supports, investigate.
   If the fallback cannot be fixed immediately, you **must** add a `@pytest.mark.fallback` test with a `TODO(primitive)` comment showing the precise expected pattern.
   Catching conservative patterns is extremely valuable for future development.
