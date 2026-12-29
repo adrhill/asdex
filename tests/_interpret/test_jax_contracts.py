@@ -484,6 +484,32 @@ def test_conv_dimension_numbers_layout():
     assert eqn.params["batch_group_count"] == 1
 
 
+# Transforms
+
+
+def test_fft_transforms_trailing_axes():
+    """fft_p transforms the trailing ``len(fft_lengths)`` axes of its operand.
+
+    ``_prop_fft`` reads only ``len(fft_lengths)`` and the operand and output shapes,
+    so it relies on ``jnp.fft`` moving any other transformed axis to the end
+    with a ``transpose`` before the primitive.
+    ``IRFFT`` takes its output length from ``fft_lengths``,
+    so its operand and output blocks differ in size.
+    """
+    jaxpr = jax.make_jaxpr(lambda x: jnp.fft.fft(x, axis=0))(jnp.zeros((3, 4))).jaxpr
+    eqn = _unique_eqn(jaxpr, "fft")
+    assert eqn.invars[0].aval.shape == (4, 3)
+    assert eqn.params["fft_lengths"] == (3,)
+
+    jaxpr = jax.make_jaxpr(lambda x: jnp.fft.irfft(x, n=7))(
+        jnp.zeros((2, 4), jnp.complex64)
+    ).jaxpr
+    eqn = _unique_eqn(jaxpr, "fft")
+    assert eqn.invars[0].aval.shape == (2, 4)
+    assert eqn.outvars[0].aval.shape == (2, 7)
+    assert eqn.params["fft_lengths"] == (7,)
+
+
 # Nested jaxprs
 
 
