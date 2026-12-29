@@ -59,9 +59,9 @@ nav:
   - Benchmarks: https://adrianhill.de/asdex/dev/bench/
 
 not_in_nav: |
-  /CLAUDE.md
+  /AGENTS.md
 exclude_docs: |
-  CLAUDE.md
+  AGENTS.md
   colored.npz
 
 markdown_extensions:

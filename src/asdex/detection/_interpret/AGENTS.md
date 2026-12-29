@@ -155,7 +155,7 @@ Alias whenever the output equals the input by construction, since copying costs 
 
 1. Write `_prop_<name>(eqn, state)` in its module, or in a subfolder for external packages.
 2. Add a `case` in `_prop_dispatch`, removing the primitive from the known fallbacks if present.
-3. Add tests in `tests/_interpret/test_<module>.py` (see `tests/CLAUDE.md`).
+3. Add tests in `tests/_interpret/test_<module>.py` (see `tests/AGENTS.md`).
 4. Write the docstring as: semantic summary, Jacobian structure in math,
    example trace of index sets, the `eqn.invars` / `eqn.params` layout read,
    and the bare JAX docs URL on the last line.

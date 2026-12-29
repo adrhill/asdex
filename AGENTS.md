@@ -30,9 +30,10 @@ src/asdex/
 └── _types.py           # Type aliases for AD modes and output formats (JacobianMode, HessianMode, OutputFormat) and mode validators
 ```
 
-The interpreter internals are described in `src/asdex/detection/_interpret/CLAUDE.md`.
-The decompression internals are described in `src/asdex/decompression/CLAUDE.md`.
-The structure of the test folder is described in `tests/CLAUDE.md`.
+The interpreter internals are described in `src/asdex/detection/_interpret/AGENTS.md`.
+The decompression internals are described in `src/asdex/decompression/AGENTS.md`.
+The structure of the test folder is described in `tests/AGENTS.md`.
+The documentation conventions are described in `docs/AGENTS.md`.
 
 ## Development
 
@@ -98,7 +99,7 @@ The decompression step splits into compress (build the dense `B`) and decompress
 which never import each other.
 The `compressed_*` / `value_and_compressed_*` entry points stop at `B`,
 and `decompress` / `decompress_data` turn a caller-supplied `B` back into a sparse matrix.
-See `src/asdex/decompression/CLAUDE.md`.
+See `src/asdex/decompression/AGENTS.md`.
 
 ## Commits
 

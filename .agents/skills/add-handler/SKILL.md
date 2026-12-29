@@ -7,6 +7,8 @@ disable-model-invocation: true
 
 # Add precise handler for `$ARGUMENTS`
 
+`$ARGUMENTS` is the name of the primitive given by the user.
+
 Add a precise propagation handler for the `$ARGUMENTS` primitive,
 replacing the conservative fallback.
 
@@ -18,7 +20,7 @@ Do all research in this step using extended **planning mode**.
 
 Before writing code:
 - Read the JAX docs for the primitive: fetch `https://docs.jax.dev/en/latest/_autosummary/jax.lax.$ARGUMENTS.html`
-- Read `src/asdex/detection/_interpret/CLAUDE.md` for conventions (docstring style, semantic line breaks, handler structure)
+- Read `src/asdex/detection/_interpret/AGENTS.md` for conventions (docstring style, semantic line breaks, handler structure)
 - Read `src/asdex/detection/_interpret/_commons.py` to understand available utilities
 - Read an existing handler with similar structure (e.g. `_pad.py`, `_transpose.py`, `_reduce.py`) as a reference
 - Read the existing test in `tests/_interpret/test_internals.py` for the primitive (search for `$ARGUMENTS`)
@@ -32,7 +34,7 @@ What is the Jacobian structure (permutation, selection, block-diagonal, etc.)?
 
 - Create `src/asdex/detection/_interpret/_$ARGUMENTS.py` with `prop_$ARGUMENTS(eqn, state_indices)`,
   which mutates `state_indices` in place (returns `None`).
-- Follow the handler docstring style from `_interpret/CLAUDE.md`.
+- Follow the handler docstring style from `_interpret/AGENTS.md`.
 - If the primitive preserves or predictably transforms input values,
   propagate statically-known const values through `state_consts`
   (see `_propagate_const_unary` / `_propagate_const_binary` in `_commons.py`)
@@ -113,4 +115,4 @@ After any change, re-run verification (step 6).
 
 ### 8. Update docs
 
-- `src/asdex/detection/_interpret/CLAUDE.md`: add the new module to the file listing
+- `src/asdex/detection/_interpret/AGENTS.md`: add the new module to the file listing

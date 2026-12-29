@@ -1,6 +1,6 @@
 ---
 name: make-release
-description: Prepare a new release by updating the changelog and version
+description: Prepare a new release by updating the changelog and version. Only use when the user explicitly asks for a release.
 disable-model-invocation: true
 ---
 
@@ -8,8 +8,8 @@ Prepare a new release for asdex.
 
 ## Context
 
-- Current version: !`grep '^version' pyproject.toml`
-- Latest git tag: !`git describe --tags --abbrev=0`
+- Current version: (run `grep '^version' pyproject.toml`)
+- Latest git tag: (run `git describe --tags --abbrev=0`)
 - Commits since last tag: (run `git log <latest-tag>..HEAD --oneline` using the tag above)
 
 ## Instructions
@@ -34,7 +34,7 @@ Prepare a new release for asdex.
    - `badge-docs` ← `docs:`
    - The changelog is for users. Only include entries with a real user-facing impact,
      even when the commit type maps to a badge (e.g. skip `test:` commits, tooling-only
-     changes, and internal commits like `claude:`, `ci:`). When unsure, ask before including it.
+     changes, and internal commits like `agent:`, `claude:`, `ci:`). When unsure, ask before including it.
 
 5. Update `CHANGELOG.md`:
    - Add a new `` ## Version `vX.Y.Z` `` section above the previous release
