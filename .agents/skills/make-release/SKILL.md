@@ -1,6 +1,6 @@
 ---
 name: make-release
-description: Prepare a new release by updating the changelog and version
+description: Prepare a new release by updating the changelog and version. Only use when the user explicitly asks for a release.
 disable-model-invocation: true
 ---
 
@@ -8,9 +8,9 @@ Prepare a new release for asdex.
 
 ## Context
 
-- Current version: !`grep '^version' pyproject.toml`
-- Latest git tag: !`git describe --tags --abbrev=0`
-- Commits since last tag: (run `git log <latest-tag>..HEAD --oneline` using the tag above)
+- Current version: run `grep '^version' pyproject.toml`
+- Latest git tag: run `git describe --tags --abbrev=0`
+- Commits since last tag: run `git log <latest-tag>..HEAD --oneline` using the tag above
 
 ## Instructions
 
@@ -18,9 +18,7 @@ Prepare a new release for asdex.
 
 2. Determine the version bump using [semver](https://semver.org/) (MAJOR.MINOR.PATCH).
    The highest bump among all commits wins.
-   While the version has a leading 0, the public API is not stable,
-   so shift bump levels down: breaking → MINOR, everything else → PATCH.
-   After 1.0.0: breaking → MAJOR, `feat:` → MINOR, `fix:` → PATCH.
+   Breaking → MAJOR, `feat:` → MINOR, `fix:` → PATCH.
 
 3. For commits that also fix bugs or add features beyond what the commit type suggests
    (check PR descriptions with `gh pr view`), include those as separate changelog entries.
@@ -34,7 +32,7 @@ Prepare a new release for asdex.
    - `badge-docs` ← `docs:`
    - The changelog is for users. Only include entries with a real user-facing impact,
      even when the commit type maps to a badge (e.g. skip `test:` commits, tooling-only
-     changes, and internal commits like `claude:`, `ci:`). When unsure, ask before including it.
+     changes, and internal commits like `agent:`, `ci:`). When unsure, ask before including it.
 
 5. Update `CHANGELOG.md`:
    - Add a new `` ## Version `vX.Y.Z` `` section above the previous release
@@ -49,7 +47,7 @@ Prepare a new release for asdex.
    Wait for user confirmation before proceeding to commit.
 
 8. Commit as `` asdex `vX.Y.Z` ``.
-   IMPORTANT: Stage both `CHANGELOG.md` AND `pyproject.toml` in the commit.
+   IMPORTANT: Stage both `CHANGELOG.md` and `pyproject.toml` in the commit.
    Ask the user if there are any other uncommitted files that should be included.
 
 9. Push the commit, then tag with `git tag vX.Y.Z` and push only that tag with `git push origin vX.Y.Z`.

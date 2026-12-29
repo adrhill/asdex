@@ -223,7 +223,7 @@ This is encouraged but not strictly enforced, and cutting a release drops the su
 
 !!! tip "Automated releases"
 
-    Maintainers with access to [Claude Code](https://claude.com/claude-code) can run the [`/make-release`](https://github.com/adrhill/asdex/blob/main/.claude/skills/make-release/SKILL.md) skill,
+    Maintainers with access to a coding agent can run the [`make-release`](https://github.com/adrhill/asdex/blob/main/.agents/skills/make-release/SKILL.md) skill,
     which walks through every step below (changelog entry, version bump, tag, and GitHub release).
 
 A maintainer prepares a release as follows:

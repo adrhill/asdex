@@ -30,9 +30,10 @@ src/asdex/
 └── _types.py           # Type aliases for AD modes and output formats (JacobianMode, HessianMode, OutputFormat) and mode validators
 ```
 
-The interpreter internals are described in `src/asdex/detection/_interpret/CLAUDE.md`.
-The decompression internals are described in `src/asdex/decompression/CLAUDE.md`.
-The structure of the test folder is described in `tests/CLAUDE.md`.
+The interpreter internals are described in `src/asdex/detection/_interpret/AGENTS.md`.
+The decompression internals are described in `src/asdex/decompression/AGENTS.md`.
+The structure of the test folder is described in `tests/AGENTS.md`.
+The documentation conventions are described in `docs/AGENTS.md`.
 
 ## Development
 
@@ -55,11 +56,11 @@ uv run pytest              # run tests
 ### Jacobians
 
 ```
-jacobian(f, input_shape)(x)          # one-call API
+jacobian(f, x_sample)(x)             # one-call API
 jacobian_from_coloring(f, coloring)(x)  # from pre-computed coloring
   │
   ├─ 1. DETECTION
-  │     jacobian_sparsity(f, input_shape)
+  │     jacobian_sparsity(f, x_sample)
   │     ├─ make_jaxpr(f) → jaxpr
   │     ├─ _prop_jaxpr() → index sets
   │     └─ SparsityPattern
@@ -71,18 +72,18 @@ jacobian_from_coloring(f, coloring)(x)  # from pre-computed coloring
         Compress:   one VJP or JVP per color → B
         Decompress: scatter B into the pattern
 
-Precompute: jacobian_coloring(f, shape) = detect + color
+Precompute: jacobian_coloring(f, x_sample) = detect + color
 ```
 
 ### Hessians
 
 ```
-hessian(f, input_shape)(x)          # one-call API
+hessian(f, x_sample)(x)             # one-call API
 hessian_from_coloring(f, coloring)(x)  # from pre-computed coloring
   │
   ├─ 1. DETECTION
-  │     hessian_sparsity(f, input_shape)
-  │     └─ jacobian_sparsity(grad(f), input_shape)
+  │     hessian_sparsity(f, x_sample)
+  │     └─ jacobian_sparsity(grad(f), x_sample)
   │
   ├─ 2. COLORING
   │     hessian_coloring_from_sparsity(sparsity)
@@ -91,14 +92,14 @@ hessian_from_coloring(f, coloring)(x)  # from pre-computed coloring
         Compress:   one HVP per color (fwd-over-rev) → B
         Decompress: scatter B into the pattern
 
-Precompute: hessian_coloring(f, shape) = detect + color_symmetric
+Precompute: hessian_coloring(f, x_sample) = detect + color_symmetric
 ```
 
 The decompression step splits into compress (build the dense `B`) and decompress (scatter `B` into the pattern),
 which never import each other.
 The `compressed_*` / `value_and_compressed_*` entry points stop at `B`,
 and `decompress` / `decompress_data` turn a caller-supplied `B` back into a sparse matrix.
-See `src/asdex/decompression/CLAUDE.md`.
+See `src/asdex/decompression/AGENTS.md`.
 
 ## Commits
 
