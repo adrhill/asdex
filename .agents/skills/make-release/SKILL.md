@@ -32,7 +32,7 @@ Prepare a new release for asdex.
    - `badge-docs` ← `docs:`
    - The changelog is for users. Only include entries with a real user-facing impact,
      even when the commit type maps to a badge (e.g. skip `test:` commits, tooling-only
-     changes, and internal commits like `agent:`, `claude:`, `ci:`). When unsure, ask before including it.
+     changes, and internal commits like `agent:`, `ci:`). When unsure, ask before including it.
 
 5. Update `CHANGELOG.md`:
    - Add a new `` ## Version `vX.Y.Z` `` section above the previous release
@@ -47,7 +47,7 @@ Prepare a new release for asdex.
    Wait for user confirmation before proceeding to commit.
 
 8. Commit as `` asdex `vX.Y.Z` ``.
-   Stage both `CHANGELOG.md` and `pyproject.toml` in the commit.
+   IMPORTANT: Stage both `CHANGELOG.md` and `pyproject.toml` in the commit.
    Ask the user if there are any other uncommitted files that should be included.
 
 9. Push the commit, then tag with `git tag vX.Y.Z` and push only that tag with `git push origin vX.Y.Z`.
