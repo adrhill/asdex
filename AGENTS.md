@@ -56,11 +56,11 @@ uv run pytest              # run tests
 ### Jacobians
 
 ```
-jacobian(f, input_shape)(x)          # one-call API
+jacobian(f, x_sample)(x)             # one-call API
 jacobian_from_coloring(f, coloring)(x)  # from pre-computed coloring
   │
   ├─ 1. DETECTION
-  │     jacobian_sparsity(f, input_shape)
+  │     jacobian_sparsity(f, x_sample)
   │     ├─ make_jaxpr(f) → jaxpr
   │     ├─ _prop_jaxpr() → index sets
   │     └─ SparsityPattern
@@ -72,18 +72,18 @@ jacobian_from_coloring(f, coloring)(x)  # from pre-computed coloring
         Compress:   one VJP or JVP per color → B
         Decompress: scatter B into the pattern
 
-Precompute: jacobian_coloring(f, shape) = detect + color
+Precompute: jacobian_coloring(f, x_sample) = detect + color
 ```
 
 ### Hessians
 
 ```
-hessian(f, input_shape)(x)          # one-call API
+hessian(f, x_sample)(x)             # one-call API
 hessian_from_coloring(f, coloring)(x)  # from pre-computed coloring
   │
   ├─ 1. DETECTION
-  │     hessian_sparsity(f, input_shape)
-  │     └─ jacobian_sparsity(grad(f), input_shape)
+  │     hessian_sparsity(f, x_sample)
+  │     └─ jacobian_sparsity(grad(f), x_sample)
   │
   ├─ 2. COLORING
   │     hessian_coloring_from_sparsity(sparsity)
@@ -92,7 +92,7 @@ hessian_from_coloring(f, coloring)(x)  # from pre-computed coloring
         Compress:   one HVP per color (fwd-over-rev) → B
         Decompress: scatter B into the pattern
 
-Precompute: hessian_coloring(f, shape) = detect + color_symmetric
+Precompute: hessian_coloring(f, x_sample) = detect + color_symmetric
 ```
 
 The decompression step splits into compress (build the dense `B`) and decompress (scatter `B` into the pattern),

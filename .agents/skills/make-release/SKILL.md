@@ -18,9 +18,7 @@ Prepare a new release for asdex.
 
 2. Determine the version bump using [semver](https://semver.org/) (MAJOR.MINOR.PATCH).
    The highest bump among all commits wins.
-   While the version has a leading 0, the public API is not stable,
-   so shift bump levels down: breaking → MINOR, everything else → PATCH.
-   After 1.0.0: breaking → MAJOR, `feat:` → MINOR, `fix:` → PATCH.
+   Breaking → MAJOR, `feat:` → MINOR, `fix:` → PATCH.
 
 3. For commits that also fix bugs or add features beyond what the commit type suggests
    (check PR descriptions with `gh pr view`), include those as separate changelog entries.
@@ -49,7 +47,7 @@ Prepare a new release for asdex.
    Wait for user confirmation before proceeding to commit.
 
 8. Commit as `` asdex `vX.Y.Z` ``.
-   IMPORTANT: Stage both `CHANGELOG.md` AND `pyproject.toml` in the commit.
+   Stage both `CHANGELOG.md` and `pyproject.toml` in the commit.
    Ask the user if there are any other uncommitted files that should be included.
 
 9. Push the commit, then tag with `git tag vX.Y.Z` and push only that tag with `git push origin vX.Y.Z`.
