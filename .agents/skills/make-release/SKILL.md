@@ -8,9 +8,9 @@ Prepare a new release for asdex.
 
 ## Context
 
-- Current version: (run `grep '^version' pyproject.toml`)
-- Latest git tag: (run `git describe --tags --abbrev=0`)
-- Commits since last tag: (run `git log <latest-tag>..HEAD --oneline` using the tag above)
+- Current version: run `grep '^version' pyproject.toml`
+- Latest git tag: run `git describe --tags --abbrev=0`
+- Commits since last tag: run `git log <latest-tag>..HEAD --oneline` using the tag above
 
 ## Instructions
 
